@@ -50,6 +50,14 @@ nav{margin:15px 0 10px}.tabs,.strip{width:100%}nav button{flex:1;padding:0 3px;f
 footer{padding:12px;gap:7px}footer button,#play{padding:0 10px;min-width:0;flex:auto}footer label{order:4;width:100%}#volume{flex:1}
 #mix{grid-template-columns:1fr 1fr}#mix label{padding:13px;font-size:13px;gap:5px}aside{margin:12px 0 8px}
 }
+
+nav{display:grid;gap:12px;justify-content:stretch;margin:18px 0 12px}
+.tabs{display:grid;grid-template-columns:repeat(8,1fr)}
+.tabs button{min-width:0;padding:0 2px;font-size:13px}
+.strip button{height:36px}
+@media(max-width:840px){.tabs{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:680px){.tabs button{font-size:clamp(10px,3vw,13px);height:37px}canvas{height:105px}}
+@media(min-width:841px) and (max-height:740px){main{margin:12px auto}nav{margin:10px 0;gap:8px}canvas{height:116px}.display{padding:12px 22px}footer{padding:10px 22px}aside{margin:10px 0}#mix label{padding:12px 20px;gap:6px}}
 </style>
 <main>
 <header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>効果音シミュレーター</h1><small>ISIKORO.DEV / AUDIO</small></header>
@@ -76,8 +84,97 @@ const banks=[
  {title:'銃撃音',labels:['破裂音','低音','金属音','初期反射','残響','遠鳴り'],sounds:[
  ['ドライ',93,50,72,12,6,8],['重低音',66,97,45,56,38,62],['屋内反響',70,55,35,95,87,25]]},
  {title:'廃墟音',labels:['風','地鳴り','水滴','金属の軋み','残響','電気ノイズ'],sounds:[
- ['地下通路',30,64,85,12,86,26],['廃工場',45,70,10,92,58,72],['吹き抜け',95,28,24,50,35,0]]}
+ ['地下通路',30,64,85,12,86,26],['廃工場',45,70,10,92,58,72],['吹き抜け',95,28,24,50,35,0]]},
+
+ {title:'排莢音',labels:['衝撃','金属の響き','跳ね返り','転がり','残響','床の低音'],sounds:[
+ ['硬い床',76,90,85,48,24,24],['木の床',71,31,38,27,12,87],['長い響き',42,100,58,22,74,21]]},
+ {title:'スライド音',labels:['擦れ','低音','クリック','金属の響き','残響','軋み'],sounds:[
+ ['軽い',65,24,84,40,10,17],['重い',70,94,66,59,25,40],['軋む',86,40,58,22,31,94]]},
+ {title:'弾確認音',labels:['擦れ','低音','クリック','金属の響き','残響','軋み'],sounds:[
+ ['静か',33,17,41,18,8,22],['硬質',53,32,91,87,17,24],['ゆっくり',74,55,62,27,34,58]]},
+ {title:'クリーチャー',labels:['声の高さ','唸り','息','歪み','残響','長さ'],sounds:[
+ ['咆哮',24,96,48,81,55,70],['低い唸り',8,84,25,32,27,96],['金切り声',93,46,68,62,46,34]]},
+ {title:'叫び声',labels:['声の高さ','震え','息','かすれ','残響','長さ'],sounds:[
+ ['悲鳴',88,45,42,34,45,75],['短い叫び',52,27,28,49,13,17],['絶叫',69,76,60,78,61,89]]},
+ {title:'断末魔',labels:['声の高さ','震え','息','かすれ','残響','長さ'],sounds:[
+ ['途切れる声',55,78,54,53,23,45],['呻き',20,42,43,54,15,76],['消える声',38,68,92,78,51,97]]}
 ];
+function metal(){
+ length=rate*(mode===2?2:1.5);
+ layers=Array.from({length:5},pair);
+ for(let c=0;c<2;c++){
+  const [a,b,d,e,f]=layers.map(l=>l[c]);
+  let seed=342+c;
+  const noise=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1);
+  function strike(at,gain,ring,body,impact,scale){
+   let z=0;
+   for(let j=0,i=Math.round(at*rate)+c*4;j<rate*.58&&i<length;j++,i++){
+    const t=j/rate,x=noise(),p=tau*t*scale;
+    z+=.09*(x-z);
+    impact[i]+=gain*(x-z)*Math.exp(-535*t);
+    body[i]+=gain*(z+.57*Math.sin(189*p))*Math.exp(-89*t);
+    ring[i]+=gain*(.29*Math.sin(2140*p)+.19*Math.sin(3687*p)*Math.exp(-16*t)+.13*Math.sin(5773*p)*Math.exp(-46*t))*Math.exp(-(mode===2?13:45)*t);
+   }
+  }
+  if(mode===2){
+   strike(.017,1,b,f,a,1);
+   [.237,.383,.464,.514,.55].forEach((t,k)=>strike(t,.65*.67**k,d,d,d,1+.009*k));
+   for(let k=0;k<23;k++)strike(.60+.038*k-.00065*k*k,.14*.91**k,e,e,e,.76+.04*Math.sin(k));
+  }else{
+   const slow=mode===4&&preset===2;
+   const span=mode===3?.115:slow?.285:.16;
+   for(const at of [.022,mode===3?.175:slow?.84:.55]){
+    strike(at,.54,e,b,d,.85);
+    let z=0;
+    for(let j=0;j<rate*span;j++){
+     const i=Math.floor(at*rate)+j,t=j/rate,u=t/span,x=noise(),env=Math.sin(Math.PI*u)**.6;
+     z+=.26*(x-z);
+     a[i]+=env*(z+.09*x)*(.71+.29*Math.sin(590*t+27*u*u));
+     f[i]+=env*(.12*Math.sin(tau*(811*t+236*t*u)+.9*Math.sin(97*t))+.1*z);
+    }
+    strike(at+span,at>.1?1:.76,e,b,d,at>.1?.62:1.08);
+   }
+  }
+ }
+}
+// A pulse train and turbulent air excite moving vocal resonances.
+function voice(){
+ const [pitch,rough,air,grit,,span]=values.map(n=>n/100);
+ const duration=.28+span*2.55;
+ length=Math.round((duration+1.25)*rate);
+ const out=pair(),beast=mode===5,dying=mode===7;
+ const base=(beast?41:dying?88:143)*2**(pitch*(beast?3.25:2.12));
+ let phase=0,seed=52,jitter=0;
+ const noise=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1);
+ const poles=[95,135,220,310].map(bw=>Math.exp(-Math.PI*bw/rate));
+ const last=[0,0,0,0],prev=[0,0,0,0],coeff=[];
+ for(let i=0;i<duration*rate;i++){
+  const t=i/rate,u=t/duration,breath=noise();
+  const open=Math.sin(Math.PI*u)**.55,fall=dying?1-.63*u:.87+.21*open;
+  const env=Math.min(1,t/.036)*Math.min(1,(duration-t)/.08)*(dying?(1-u)**.73:.4+.6*open);
+  jitter+=.021*(noise()-jitter);
+  phase+=base*fall*(1+rough*(.068*Math.sin(37*t)+.04*Math.sin(79*t)+.36*jitter)+grit*.24*jitter)/rate;
+  const x=phase%1;
+  const pulse=x<.36?Math.sin(tau*x/.72):0;
+  const rattle=1+rough*(.33*Math.sin(Math.PI*phase)+.25*Math.sin(106*t));
+  const source=pulse*rattle*(dying?1-u:1)+breath*(.025+air*.42+grit*.23*Math.abs(pulse));
+  if(!(i%32)){
+   const mouth=(beast?.67:1)*(1+pitch*.15);
+   const centers=[420+490*open,1110+390*open,2570-130*u,3510];
+   for(let k=0;k<4;k++)coeff[k]=2*poles[k]*Math.cos(tau*centers[k]*mouth/rate);
+  }
+  let y=0;
+  for(let k=0;k<4;k++){
+   const v=(1-poles[k])*source+coeff[k]*last[k]-poles[k]**2*prev[k];
+   prev[k]=last[k];last[k]=v;
+   y+=v*[.52,.57,.49,.29][k];
+  }
+  const cut=dying&&preset===0?1-.95*Math.exp(-(((u-.55)*18)**2)):1;
+  const sample=env*cut*(.49*Math.tanh((4+grit*9)*y)+.045*air*breath+(beast?.21*rough*Math.sin(Math.PI*phase):0));
+  out[0][i]=sample;out[1][i]=sample;
+ }
+ return out;
+}
 let mode=0,preset=0,layers,values,length,ctx,master,sources=[],start=0,frame;
 const pair=()=>[new Float32Array(length),new Float32Array(length)];
 function generate(){
@@ -133,17 +230,21 @@ function generate(){
 }
 // Parallel damped delay lines. Wrap the room tail around the ambient loop.
 function render(){
- const out=pair(),wet=values[4]/100;
+ const vocal=mode>=5;
+ const out=vocal?voice():pair(),wet=values[4]/100;
  for(let c=0;c<2;c++){
-  const [a,b,d,e,f]=layers.map(l=>l[c]),y=out[c];
+  const y=out[c];
+  if(!vocal){
+  const [a,b,d,e,f]=layers.map(l=>l[c]);
   const [A,B,D,E,,F]=values.map(v=>v/100);
   for(let i=0;i<length;i++)y[i]=A*a[i]+B*b[i]+D*d[i]+E*e[i]+F*f[i];
+  }
   if(wet){
    const dry=y.slice();
    for(const n of [1301,1693,2111,2551,3011,3671,4241,4787]){
     const delay=n+c*103,buf=new Float32Array(delay);
     let low=0,k=0;
-    for(let j=mode?-rate*2:0;j<length;j++){
+    for(let j=mode===1?-rate*2:0;j<length;j++){
      const i=j<0?length+j:j;
      low+=.39*(buf[k]-low);
      buf[k]=dry[i]+low*.74;
@@ -153,8 +254,8 @@ function render(){
    }
   }
   for(let i=0;i<length;i++){
-   const v=y[i]*(mode?2.6:1.35);
-   y[i]=.91*v/Math.sqrt(1+v*v)*(mode?1:Math.min(1,(length-i)/1800));
+   const v=y[i]*(mode===1?2.6:vocal ? .49:1.35);
+   y[i]=.91*v/Math.sqrt(1+v*v)*(mode===1?1:Math.min(1,(length-i)/1800));
   }
  }
  return out;
@@ -195,7 +296,7 @@ function play(offset=0){
  const s=ctx.createBufferSource(),g=ctx.createGain();
  s.buffer=ctx.createBuffer(2,length,rate);
  pcm.forEach((data,c)=>s.buffer.copyToChannel(data,c));
- s.loop=!!mode;
+ s.loop=mode===1;
  s.connect(g).connect(master);
  if(offset){g.gain.value=0;g.gain.setTargetAtTime(1,ctx.currentTime,.004)}
  sources=[[s,g]];start=ctx.currentTime-offset;
@@ -205,6 +306,7 @@ function play(offset=0){
 function refresh(){
  clearTimeout(pending);pending=null;
  pcm=render();paint();
+ $('ticks').innerHTML=Array.from({length:7},(_,i)=>'<small>'+Number((i*length/rate/6).toFixed(2))+'s</small>').join('');
  if(sources.length)play((ctx.currentTime-start)%(length/rate));
  else cursor();
 }
@@ -218,14 +320,16 @@ function buttons(id,names,index,select){
 function track(el){el.style.setProperty('--v',el.value+'%')}
 function choose(m,p){
  stop();
- if(!layers||mode!==m){mode=m;generate()}
- preset=p;
+ const changed=!layers||mode!==m;
+ mode=m;preset=p;
+ if(m<2&&changed)generate();
+ if(m>=2&&m<5)metal();
  const bank=banks[m],sound=bank.sounds[p];
  values=sound.slice(1);
  buttons('types',banks.map(x=>x.title),m,i=>choose(i,0));
  buttons('presets',bank.sounds.map(x=>x[0]),p,i=>choose(m,i));
- $('name').textContent=sound[0]+(m?'　↻':'');
- $('ticks').innerHTML=Array.from({length:7},(_,i)=>'<small>'+i*length/rate/6+'s</small>').join('');
+ $('name').textContent=sound[0]+(m===1?'　↻':'');
+
  $('mix').replaceChildren(...bank.labels.map((name,i)=>{
   const l=document.createElement('label'),o=document.createElement('output'),r=document.createElement('input');
   l.append(name,o,r);r.type='range';r.value=values[i];track(r);o.value=r.value;
