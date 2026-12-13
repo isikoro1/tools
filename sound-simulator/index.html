@@ -79,12 +79,12 @@ aside.row{gap:5px}aside button{padding:0 10px}
 #swap{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #swap:disabled{opacity:.53;cursor:default}
 @media(max-width:380px){#presets button{font-size:11px}#picks button{font-size:11px;padding:0 5px}}
-#types{grid-template-columns:repeat(4,1fr)}
-#types button:last-child{grid-column:1/-1;height:36px}
+#types{grid-template-columns:repeat(3,1fr)}
+#types button:last-child{grid-column:auto;height:43px}
 #hold{width:100%;margin-bottom:12px;background:#282c28;color:white;touch-action:none;user-select:none;-webkit-user-select:none;font-size:13px;padding:0 4px}
 #hold[aria-pressed=true]{background:#ff652c;color:#211b16}
 #groups{flex-wrap:wrap}#groups button{min-width:27%}
-@media(min-width:700px){#types{grid-template-columns:repeat(4,1fr) 1.7fr}#types button:last-child{grid-column:auto;height:43px}#groups button{min-width:0}}
+@media(min-width:700px){#types{grid-template-columns:repeat(3,1fr)}#types button:last-child{grid-column:auto;height:43px}#groups button{min-width:0}}
 </style>
 <main>
 <header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>銃撃音シミュレーター</h1><small>ISIKORO.DEV / GUN</small></header>
@@ -169,7 +169,7 @@ const gestures=[
  ['重い連結',.283,.083,1.69,.85,4,64,92,71,62,22,32]
 ];
 for(const g of gestures)banks[3].sounds.push([g[0],...g.slice(6)]);
-const groups={0:['基本','短音','低音','反響','変調','近接音'],3:['基本','機械感','質感']};
+const groups={0:['基本','短音','低音','反響','変調','近接音'],2:['B01–06','B07–12','B13–18'],5:['A01–06','A07–12','A13–18']};
 // A moving contact crosses a seeded rough surface. The resulting forces
 // drive a bank of independent damped oscillators, one per vibration mode.
 function modalMetal(){
@@ -325,10 +325,8 @@ function metal(){
  }
 }
 // Synthesized game cues. Each event has an independent noise source and decay.
-banks[5]={title:'チャンバーアクション',labels:['クリック','厚み','擦れ','残響','戻り音'],sounds:[
- ['基準',90,30,60,5,92],['乾いた金属',95,19,46,2,96],['硬質',98,43,48,4,100],
- ['擦れ強め',86,28,87,5,91],['軽快',83,18,50,3,83],['重め',91,59,66,7,94]
-]};
+banks[5]={title:'チャンバーアクション',labels:['クリック','厚み','擦れ','残響','戻り音'],sounds:[["A01 現行音",90,30,60,5,92],["A02 瞬間クリック",90,45,65,3,95],["A03 二重衝突",90,45,65,3,95],["A04 粒状摩擦",90,45,65,3,95],["A05 バネ振動",90,45,65,3,95],["A06 鈍いロック",90,45,65,3,95],["A07 連続接触",90,45,65,3,95],["A08 鋭い擦過",90,45,65,3,95],["A09 金属板",90,45,65,3,95],["A10 重い接触",90,45,65,3,95],["A11 小刻み",90,45,65,3,95],["A12 短い引き",90,45,65,3,95],["A13 不規則な擦れ",90,45,65,3,95],["A14 密な衝撃",90,45,65,3,95],["A15 乾いた一撃",90,45,65,3,95],["A16 軽い機構",90,45,65,3,95],["A17 低い機構",90,45,65,3,95],["A18 短い二段",90,45,65,3,95]]};
+banks[2].sounds=[["B01 現行音",76,90,85,48,24,24],["B02 単発接触",85,80,85,60,5,45],["B03 硬い床",85,80,85,60,5,45],["B04 細い高音",85,80,85,60,5,45],["B05 鈍い床",85,80,85,60,5,45],["B06 短い跳ね",85,80,85,60,5,45],["B07 不規則な跳ね",85,80,85,60,5,45],["B08 連続跳ね",85,80,85,60,5,45],["B09 薄い金属",85,80,85,60,5,45],["B10 転がる",85,80,85,60,5,45],["B11 乾いた接触",85,80,85,60,5,45],["B12 短い余韻",85,80,85,60,5,45],["B13 小刻み",85,80,85,60,5,45],["B14 コンクリート風",85,80,85,60,5,45],["B15 木材風",85,80,85,60,5,45],["B16 金属床風",85,80,85,60,5,45],["B17 低い転がり",85,80,85,60,5,45],["B18 長い跳ね",85,80,85,60,5,45]];
 banks[0].sounds.push(
  ['乾いた反射',96,64,38,78,18,18,57,3,30,81,54,24],
  ['短い残響',98,53,43,72,24,11,66,1,21,89,28,17],
@@ -337,7 +335,7 @@ banks[0].sounds.push(
  ['高い余音',91,51,78,69,17,8,74,2,27,92,61,34],
  ['重い反射',83,89,28,82,32,39,36,6,43,58,68,39]
 );
-function chamberLayers(){
+function previousChamberLayers(){
  // Original procedural cues. No casing impact or rolling layer.
  length=rate*2;
  layers=Array.from({length:5},pair);
@@ -393,6 +391,140 @@ function chamberLayers(){
   burst(close,returnSpan+.024,.13,.0032,.79,.5);
  }
 }
+
+// Distinct excitation algorithms for auditioning; all sound is synthesized.
+function soundRand(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1)}
+function contactSound(dst,at,gain,kind,hz,life,rand){
+ const off=Math.round(at*rate),n=Math.min(dst.length-off,Math.ceil(rate*life*8));
+ let low=0,hi=0,p=0,q=0,prev=0;
+ const rr=Math.exp(-1/(rate*life)),w=tau*hz/rate;
+ const aa=2*rr*Math.cos(w),bb=rr*rr;
+ for(let j=0;j<n;j++){
+  const t=j/rate,x=rand(),env=Math.exp(-t/life);
+  low+=.12*(x-low);hi+=.57*(x-hi);
+  let y=0;
+  switch(kind){
+   case 0: // broadband, non-tonal impact
+    y=(x-.65*hi+.24*low)*Math.exp(-t/(life*.24));break;
+   case 1: // inharmonic modal body
+    y=(.46*Math.sin(w*j)+.26*Math.sin(w*j*1.473)+.16*Math.sin(w*j*2.31)+.1*x*Math.exp(-t/(life*.13)))*env;break;
+   case 2: // force impulse driving a damped resonator
+    y=aa*p-bb*q+(j<12?x*.42:0);q=p;p=y;y=.7*y+.15*(x-hi)*Math.exp(-t/(life*.1));break;
+   case 3: // abrupt friction impulse with changing spectral balance
+    y=(hi-low)*1.5*Math.exp(-t/(life*.55))+(x-hi)*.35*Math.exp(-t/(life*.09));break;
+   case 4: // nonstationary metal vibration, rapid pitch drift
+    y=(.44*Math.sin(tau*hz*(t+.0008*(1-Math.exp(-450*t))))+.23*Math.sin(tau*hz*2.17*t)+.16*(x-low)*Math.exp(-t/(life*.2)))*env;break;
+   case 5: // compact, low-pitched body contact
+    y=(.6*Math.sin(tau*hz*t)*Math.exp(-t/(life*.38))+.7*low*env+.35*(x-prev)*Math.exp(-t/(life*.09)));break;
+  }
+  prev=x;dst[off+j]+=gain*y;
+ }
+}
+function roughSound(dst,at,dur,gain,kind,rand){
+ const off=Math.round(at*rate),n=Math.min(dst.length-off,Math.round(rate*dur));
+ let low=0,hi=0,strain=0,threshold=.4,grain=0,grainEnd=0;
+ for(let j=0;j<n;j++){
+  const u=j/n,x=rand(),speed=Math.sin(Math.PI*u);
+  low+=.075*(x-low);hi+=.65*(x-hi);
+  let y;
+  if(kind===0)y=(hi-low)*speed;
+  else if(kind===1){strain+=speed*.025;if(strain>threshold){strain=0;threshold=.12+.5*Math.abs(rand());grain=rand();}grain*=.89;y=grain*speed+.1*(x-hi);}
+  else if(kind===2){if(j>=grainEnd){grainEnd=j+Math.floor(12+190*Math.abs(rand()));grain=rand()}y=grain*(hi-low)*speed;}
+  else y=(.7*low+.3*(x-hi))*speed*(.45+.55*Math.abs(Math.sin(29*u+13*u*u)));
+  dst[off+j]+=gain*y*speed;
+ }
+}
+function chamberLayers(){
+ if(preset===0){previousChamberLayers();return}
+ length=rate*2;layers=Array.from({length:5},pair);
+ // Each row describes a different transient arrangement and excitation family.
+ const profile=[
+ // type, friction, travel, friction gain, contact frequency, decay, body
+ [0,0,.040,.08,2700,.005,.22],
+ [2,1,.090,.17,2100,.008,.45],
+ [3,2,.123,.65,1700,.006,.32],
+ [4,1,.062,.27,1450,.012,.28],
+ [5,3,.095,.12,430,.012,.85],
+ [2,1,.145,.31,1250,.007,.32],
+ [3,0,.054,.63,3900,.004,.16],
+ [1,2,.077,.14,2150,.013,.32],
+ [5,3,.132,.31,610,.009,.80],
+ [0,1,.092,.23,3000,.003,.30],
+ [3,2,.035,.35,2900,.003,.20],
+ [3,2,.175,.68,1100,.006,.48],
+ [2,1,.084,.12,2450,.006,.39],
+ [0,0,.025,.04,3500,.003,.15],
+ [1,0,.060,.19,3700,.004,.17],
+ [5,3,.105,.41,720,.015,.64],
+ [4,1,.048,.20,1950,.006,.30]
+ ][preset-1];
+ const [kind,rough,span,fric,hz,life,body]=profile;
+ for(let c=0;c<2;c++){
+  const [click,low,scrape,,close]=layers.map(l=>l[c]),rand=soundRand(3881+preset*971+c*3);
+  const hit=(out,t,g,k=kind,f=hz,l=life)=>contactSound(out,t,g,k,f,l,rand);
+  const t=.006+span;
+  roughSound(scrape,.004,span,fric,rough,rand);
+  if([2,6,8,9,10,13,17].includes(preset))hit(click,.006,.31,0,hz,.003);
+  if([3,6,10,12,13].includes(preset)){
+   for(let k=1;k<=4;k++)hit(click,.006+span*k/5,.10+.035*k,rough===1?2:3,hz*(.8+.09*k),.0025);
+  }
+  hit(click,t,.91);
+  if([2,4,6,8,9,10,13,17].includes(preset))hit(click,t+.008+(preset%3)*.005,.32,kind,hz*1.29,life*.55);
+  hit(low,t,body,5,Math.max(170,hz*.26),life*.9);
+  const ret=span*[.30,.52,.41][preset%3];
+  roughSound(close,.001,ret,fric*.7,rough,rand);
+  hit(close,ret+.002,1,kind,hz*.85,life*.78);
+  if(preset%3!==2)hit(close,ret+.010,.32,0,hz*1.4,life*.42);
+  hit(close,ret+.002,body*.55,5,Math.max(180,hz*.22),life*.72);
+ }
+}
+function casingLayers(){
+ if(preset===0){metal();return}
+ length=rate*2;layers=Array.from({length:5},pair);
+ const profile=[
+ // excitation, pitch, decay, number of bounces, first interval, bounce attenuation, roll
+ [0,3400,.004,0,.12,.5,0],
+ [2,2700,.009,4,.16,.65,.06],
+ [1,5700,.011,3,.12,.53,.10],
+ [5,1050,.008,2,.15,.55,0],
+ [4,4100,.006,2,.09,.62,.02],
+ [2,3500,.010,6,.22,.66,.12],
+ [0,2500,.004,8,.13,.74,.02],
+ [1,7200,.014,4,.17,.64,.08],
+ [3,2900,.004,3,.13,.61,.5],
+ [0,4200,.003,4,.14,.48,0],
+ [4,3100,.018,2,.18,.52,0],
+ [2,4900,.005,9,.10,.77,.22],
+ [3,2250,.006,5,.19,.59,.10],
+ [5,680,.007,3,.16,.55,.05],
+ [1,1850,.025,4,.19,.65,.06],
+ [3,1200,.005,2,.19,.60,.62],
+ [4,5300,.018,7,.22,.79,.12]
+ ][preset-1];
+ const [kind,hz,life,count,gap,loss,roll]=profile;
+ for(let c=0;c<2;c++){
+  const [impact,ring,bounce,rolling,floor]=layers.map(l=>l[c]),rand=soundRand(9401+preset*197+c*2);
+  const hit=(out,t,g,k,f,l)=>contactSound(out,t,g,k,f,l,rand);
+  hit(impact,0,.85,0,hz,.003);
+  hit(ring,0,.9,kind,hz,life);
+  hit(floor,0,.42,5,Math.max(150,hz*.12),.008);
+  let t=0,delta=gap;
+  for(let j=0;j<count;j++){
+   t+=delta*(.84+.32*Math.abs(rand()));delta*=.68;
+   const g=loss**(j+1),f=hz*(.8+.35*Math.abs(rand()));
+   hit(bounce,t,g,kind,f,life*(.7+.2*Math.abs(rand())));
+   hit(bounce,t,.34*g,0,f,.002);
+  }
+  if(roll){
+   const dur=.12+roll*.55;
+   roughSound(rolling,t+.018,dur,roll*.21,2,rand);
+   for(let j=0;j<Math.round(8+roll*36);j++){
+    const u=j/Math.round(8+roll*36),at=t+.015+dur*(2*u-u*u);
+    hit(rolling,at,roll*.25*(1-u),kind,hz*(.65+.5*Math.abs(rand())),life*.34);
+   }
+  }
+ }
+}
 // Independent buffers let the second cue sound without cutting off the first.
 let cues=[],held=null;
 const playingCues=new Set();
@@ -424,7 +556,7 @@ document.addEventListener('auxclick',e=>{if(mode===5&&e.button===1)e.preventDefa
 window.addEventListener('blur',()=>{if(held!==null)stop()});
 hold.onkeydown=e=>{if(['Space','Enter'].includes(e.code)){e.preventDefault();if(!e.repeat)press(e.code)}};
 hold.onkeyup=e=>release(e.code);
-const modes=[0, 2, 3, 4, 5];
+const modes=[0, 2, 5];
 let historyMix=[];
 let mode=0,preset=0,layers,values,length,ctx,master,sources=[],start=0,frame;
 const pair=()=>[new Float32Array(length),new Float32Array(length)];
@@ -676,7 +808,7 @@ function choose(m,p,custom){
  $('comparison').hidden=m!==3&&m!==4;
  hold.hidden=m!==5;
  if(m===5)chamberLayers();
- if(m===2)metal();
+ if(m===2)casingLayers();
  if(m===3||m===4)selectModel(physical);
  const bank=banks[m],sound=bank.sounds[p];
  values=custom?custom.slice():sound.slice(1);
