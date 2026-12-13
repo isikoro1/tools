@@ -35,7 +35,12 @@ footer{padding:16px 22px;flex-wrap:wrap}
 footer label{font-size:12px}
 aside{margin:20px 0 12px}
 aside button{height:36px;font-size:12px;padding:0 12px}
-#random{margin-left:auto;background:#ffdfcb;border-color:#e96630;color:#942c00}
+#random{background:#ffdfcb;border-color:#e96630;color:#942c00}
+.random-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px;align-items:center}
+.random-row button{flex:1;min-width:120px;height:38px;font-size:13px;padding:0 10px}
+#random-mix,#random-shape{margin-left:auto;background:#ffdfcb;border-color:#e96630;color:#942c00}
+#detail-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+@media(max-width:480px){.random-row button{min-width:0;font-size:12px;padding:0 5px}#random-mix,#random-shape{font-size:11px}}
 @media(max-width:360px){aside.row{gap:5px}aside button{padding:0 7px}}
 :is(#mix,#shape){display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#d8dad3}
 :is(#mix,#shape) label{display:grid;grid-template-columns:1fr auto;background:#fafaf7;padding:20px 24px 15px;font-weight:bold}
@@ -100,6 +105,7 @@ aside.row{gap:5px}aside button{padding:0 10px}
 <main>
 <header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>銃撃音シミュレーター</h1><small>ISIKORO.DEV / GUN</small></header>
 <nav><div class="tabs" id="types"></div><div id="groups"></div><div class="strip" id="presets"></div></nav>
+<div class="random-row"><button id="random-type" type="button">種類だけランダム</button><button id="random" type="button">完全ランダム</button></div>
 <button id="hold" hidden aria-pressed="false">中ボタン・長押しで確認 ／ 離して戻す</button>
 <div id="picks"><button id="keep">今の音をキープ</button><button disabled id="swap">キープ音と交換</button></div>
 <div class="strip" id="comparison" hidden>
@@ -118,8 +124,8 @@ aside.row{gap:5px}aside button{padding:0 10px}
 <button id="save">↓　WAV保存</button>
 </footer>
 </section>
-<aside class="row"><b>ミキサー</b><button id="random">ランダム</button><button id="back" disabled>戻す</button><button id="reset">初期値に戻す</button></aside>
-<section id="mix"></section><div id="detail" hidden><aside><b>音色・空間</b></aside><section id="shape"></section></div>
+<aside class="row"><b>ミキサー</b><button id="random-mix" type="button">ミキサーだけランダム</button><button id="back" disabled>戻す</button><button id="reset">初期値に戻す</button></aside>
+<section id="mix"></section><div id="detail" hidden><aside id="detail-heading"><b>音色・空間</b><button id="random-shape" type="button">音色・空間だけランダム</button></aside><section id="shape"></section></div>
 <details id="reference-panel">
  <summary>参考音に近づける（実験機能）</summary>
  <p>参考ファイルを端末内で解析し、周波数分布と時間変化が近い独自合成音を探索します。参考音そのものは生成音やWAVに混ぜません。</p>
@@ -1020,7 +1026,9 @@ function choose(m,p,custom,preserveHistory=false){
  });
  $('mix').replaceChildren(...controls.slice(0,6));
  $('shape').replaceChildren(...controls.slice(6));
- $('detail').hidden=m!==0;
+ $('detail').hidden=bank.labels.length<=6;
+ $('random-type').disabled=bank.sounds.length<2;
+ $('random-shape').disabled=bank.labels.length<=6;
  refresh();
 }
 $('volume').oninput=()=>{track($('volume'));if(master)master.gain.setTargetAtTime($('volume').value/100,ctx.currentTime,.01)};
@@ -1047,21 +1055,30 @@ $('back').onclick=()=>{
  choose(mode,previous.p,previous.mix,true);
  audition();
 };
-function randomCandidate(bank,current,rng=Math.random){
+function randomCandidate(bank,current,currentMix,scope='all',rng=Math.random){
  const count=bank.sounds.length;
- // All presets in the current category are eligible, except the current
- // one when alternatives exist. Every mixer parameter spans its full range.
- const draw=Math.floor(rng()*Math.max(1,count-1));
- const p=count>1?draw+(draw>=current?1:0):0;
- const mix=bank.sounds[p].slice(1).map(()=>Math.floor(rng()*101));
+ let p=current;
+ if((scope==='all'||scope==='type')&&count>1){
+  const draw=Math.floor(rng()*(count-1));
+  p=draw+(draw>=current?1:0);
+ }
+ const mix=currentMix.map((v,i)=>{
+  const randomize=scope==='all'||(scope==='mix'&&i<6)||(scope==='shape'&&i>=6);
+  return randomize?Math.floor(rng()*101):v;
+ });
  return {p,mix};
 }
-$('random').onclick=()=>{
+function randomizeSound(scope){
+ if(scope==='shape'&&values.length<=6)return;
+ if(scope==='type'&&banks[mode].sounds.length<2)return;
  remember();
- const next=randomCandidate(banks[mode],preset);
+ const next=randomCandidate(banks[mode],preset,values,scope);
  choose(mode,next.p,next.mix,true);
  audition();
-};
+}
+for(const [id,scope] of [['random','all'],['random-type','type'],['random-mix','mix'],['random-shape','shape']]){
+ $(id).onclick=()=>randomizeSound(scope);
+}
 $('stop').onclick=stop;
 $('reset').onclick=()=>choose(mode,preset);
 $('save').onclick=()=>{
