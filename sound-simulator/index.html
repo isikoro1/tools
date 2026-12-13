@@ -79,10 +79,17 @@ aside.row{gap:5px}aside button{padding:0 10px}
 #swap{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #swap:disabled{opacity:.53;cursor:default}
 @media(max-width:380px){#presets button{font-size:11px}#picks button{font-size:11px;padding:0 5px}}
+#types{grid-template-columns:repeat(4,1fr)}
+#types button:last-child{grid-column:1/-1;height:36px}
+#hold{width:100%;margin-bottom:12px;background:#282c28;color:white;touch-action:none;user-select:none;-webkit-user-select:none;font-size:13px;padding:0 4px}
+#hold[aria-pressed=true]{background:#ff652c;color:#211b16}
+#groups{flex-wrap:wrap}#groups button{min-width:27%}
+@media(min-width:700px){#types{grid-template-columns:repeat(4,1fr) 1.7fr}#types button:last-child{grid-column:auto;height:43px}#groups button{min-width:0}}
 </style>
 <main>
 <header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>銃撃音シミュレーター</h1><small>ISIKORO.DEV / GUN</small></header>
 <nav><div class="tabs" id="types"></div><div id="groups"></div><div class="strip" id="presets"></div></nav>
+<button id="hold" hidden aria-pressed="false">中ボタン・長押しで確認 ／ 離して戻す</button>
 <div id="picks"><button id="keep">今の音をキープ</button><button disabled id="swap">キープ音と交換</button></div>
 <div class="strip" id="comparison" hidden>
 <button id="original">▶ A　現行音</button>
@@ -162,7 +169,7 @@ const gestures=[
  ['重い連結',.283,.083,1.69,.85,4,64,92,71,62,22,32]
 ];
 for(const g of gestures)banks[3].sounds.push([g[0],...g.slice(6)]);
-const groups={0:['基本','短音','低音','反響','変調'],3:['基本','機械感','質感']};
+const groups={0:['基本','短音','低音','反響','変調','近接音'],3:['基本','機械感','質感']};
 // A moving contact crosses a seeded rough surface. The resulting forces
 // drive a bank of independent damped oscillators, one per vibration mode.
 function modalMetal(){
@@ -317,7 +324,86 @@ function metal(){
   }
  }
 }
-const modes=[0, 2, 3, 4];
+// Synthesized game cues. Each event has an independent noise source and decay.
+banks[5]={title:'チャンバーアクション',labels:['クリック','厚み','擦れ','排莢音','残響','戻り音'],sounds:[
+ ['軽快',86,38,41,56,13,81],['硬質',92,57,28,83,18,94],['控えめ',57,49,32,21,8,55]
+]};
+banks[0].sounds.push(
+ ['乾いた反射',96,64,38,78,18,18,57,3,30,81,54,24],
+ ['短い残響',98,53,43,72,24,11,66,1,21,89,28,17],
+ ['壁際',94,69,39,90,36,24,53,4,33,74,33,34],
+ ['奥行き',88,65,24,87,32,38,47,5,39,68,83,45],
+ ['高い余音',91,51,78,69,17,8,74,2,27,92,61,34],
+ ['重い反射',83,89,28,82,32,39,36,6,43,58,68,39]
+);
+function chamberLayers(){
+ length=rate*2;
+ layers=Array.from({length:5},pair);
+ const pitch=[1.08,1.23,.91][preset];
+ for(let c=0;c<2;c++){
+  const [click,body,scrape,ring,close]=layers.map(l=>l[c]);
+  let seed=127+c+241*preset;
+  const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1);
+  function tick(out,at,gain,base,life){
+   const start=Math.round(at*rate)+c*3;
+   let z=0;
+   for(let i=0;i<rate*life*9;i++){
+    const t=i/rate,x=noise(),p=tau*t*base*pitch;
+    z+=.47*(x-z);
+    out[start+i]+=gain*((x-z)*Math.exp(-3*t/life)+(.32*Math.sin(p)+.19*Math.sin(1.71*p)+.12*Math.sin(2.34*p))*Math.exp(-t/life));
+   }
+  }
+  tick(click,.004,.74,1910,.006);
+  tick(click,.021,.94,2650,.009);
+  tick(body,.022,.72,492,.014);
+  tick(body,.031,.32,782,.012);
+  let z=0;
+  for(let i=0;i<rate*.046;i++){
+   const x=noise();z+=.4*(x-z);
+   scrape[i]+=Math.sin(Math.PI*i/(rate*.046))*(x-z)*.48;
+  }
+  for(const [at,g] of [[.228,.52],[.349,.26],[.423,.17],[.462,.08]]){
+   tick(ring,at,g,2940,.031);
+   tick(ring,at+.004,g*.36,4270,.049);
+  }
+  tick(close,.008,.59,2540,.006);
+  tick(close,.033,.86,1310,.012);
+  tick(close,.036,.74,374,.013);
+  tick(close,.044,.45,3220,.008);
+ }
+}
+// Independent buffers let the second cue sound without cutting off the first.
+let cues=[],held=null;
+const playingCues=new Set();
+function playCue(idx){
+ const s=ctx.createBufferSource(),data=cues[idx];
+ s.buffer=ctx.createBuffer(2,data[0].length,rate);
+ data.forEach((ch,i)=>s.buffer.copyToChannel(ch,i));
+ s.connect(master);playingCues.add(s);
+ s.onended=()=>playingCues.delete(s);s.start();
+}
+function press(key){
+ if(mode!==5||held!==null)return;
+ stop();if(pending)refresh();unlock();
+ held=key;$('hold').setAttribute('aria-pressed','true');playCue(0);
+}
+function release(key){
+ if(held===null||held!==key)return;
+ held=null;$('hold').setAttribute('aria-pressed','false');playCue(1);
+}
+const hold=$('hold');
+document.addEventListener('pointerdown',e=>{
+ if(mode!==5||!(e.button===1||(e.button===0&&e.target===hold)))return;
+ e.preventDefault();press(e.pointerId);
+ if(held===e.pointerId)hold.setPointerCapture(e.pointerId);
+});
+document.addEventListener('pointerup',e=>release(e.pointerId));
+document.addEventListener('pointercancel',e=>{if(held===e.pointerId)stop()});
+document.addEventListener('auxclick',e=>{if(mode===5&&e.button===1)e.preventDefault()});
+window.addEventListener('blur',()=>{if(held!==null)stop()});
+hold.onkeydown=e=>{if(['Space','Enter'].includes(e.code)){e.preventDefault();if(!e.repeat)press(e.code)}};
+hold.onkeyup=e=>release(e.code);
+const modes=[0, 2, 3, 4, 5];
 let historyMix=[];
 let mode=0,preset=0,layers,values,length,ctx,master,sources=[],start=0,frame;
 const pair=()=>[new Float32Array(length),new Float32Array(length)];
@@ -397,6 +483,37 @@ function gun(){
     early[offset+j]+=level*damp;
    }
   }
+  if(preset>=30){
+   const k=preset-30;
+   // Filtered bursts, with the bright edge fading faster than the body.
+   const wait=[.098,.066,.042,.146,.079,.117][k]*size;
+   let midBand=0,bottom=0;
+   early.fill(0);
+   for(let i=0;i<rate;i++){
+    const t=i/rate;
+    snap[i]*=1.24*Math.exp(-15*t/stretch);
+    body[i]*=1.11*Math.exp(-6*t/stretch);
+    const u=t-wait-c*.003;
+    if(u<=0)continue;
+    const x=noise();
+    midBand+=(.21+.19*color)*(x-midBand);bottom+=.049*(midBand-bottom);
+    const puff=Math.min(1,u*180)*Math.exp(-u*(10+8/(size+.1)));
+    early[i]=(midBand-bottom)*puff*(1.09+.36*Math.cos(81*u));
+    const j=Math.floor(u*rate);
+    early[i]+=(body[j]+snap[j])*.37;
+   }
+   for(let i=rate-1;i>0;i--){
+    const j=i-Math.round(rate*(wait*.58+.021));
+    if(j>0)early[i]+=.41*early[j];
+   }
+   for(const [at,gain] of [[.24,.18],[.337,.092],[.392,.043]]){
+    const start=Math.round(rate*(at+.012*k))+c*8;
+    for(let i=0;i<rate*.27;i++){
+     const t=i/rate,p=tau*t*ratio*2780;
+     metal[start+i]+=gain*(.45*Math.sin(p)+.31*Math.sin(1.64*p)+noise()*Math.exp(-250*t))*Math.exp(-33*t);
+    }
+   }
+  }
   let low=0;
   for(let i=0;i<length;i++){
    const t=i/rate-.062*size;
@@ -408,6 +525,17 @@ function gun(){
 }
 // Parallel damped delay lines. Wrap the room tail around the ambient loop.
 function render(){
+ if(mode===5){
+  cues=[mixAudio(1),mixAudio(2)];
+  return cues[0].map((ch,c)=>{
+   const out=ch.slice(),shift=Math.round(rate*.72);
+   for(let i=shift;i<length;i++)out[i]+=cues[1][c][i-shift];
+   return out;
+  });
+ }
+ return mixAudio(0);
+}
+function mixAudio(part){
  if(mode===0)gun();
  const vocal=false;
  const out=pair(),wet=values[4]/100;
@@ -416,7 +544,7 @@ function render(){
   if(!vocal){
   const [a,b,d,e,f]=layers.map(l=>l[c]);
   const [A,B,D,E,,F]=values.map(v=>v/100);
-  for(let i=0;i<length;i++)y[i]=A*a[i]+B*b[i]+D*d[i]+E*e[i]+F*f[i];
+  for(let i=0;i<length;i++)y[i]=(part===2?0:A*a[i]+B*b[i]+D*d[i]+E*e[i])+(part===1?0:F*f[i]);
   }
   if(wet){
    const dry=y.slice();
@@ -463,6 +591,9 @@ function cursor(){
  if(sources.length)frame=requestAnimationFrame(cursor);
 }
 function stop(){
+ held=null;hold.setAttribute('aria-pressed','false');
+ for(const s of playingCues)s.stop();
+ playingCues.clear();
  cancelAnimationFrame(frame);
  for(const [s,g] of sources){
   s.onended=null;g.gain.setTargetAtTime(0,ctx.currentTime,.004);s.stop(ctx.currentTime+.025);
@@ -521,6 +652,8 @@ function choose(m,p,custom){
  historyMix=[];$('back').disabled=true;
 
  $('comparison').hidden=m!==3&&m!==4;
+ hold.hidden=m!==5;
+ if(m===5)chamberLayers();
  if(m===2)metal();
  if(m===3||m===4)selectModel(physical);
  const bank=banks[m],sound=bank.sounds[p];
@@ -555,11 +688,14 @@ function choose(m,p,custom){
 }
 $('volume').oninput=()=>{track($('volume'));if(master)master.gain.setTargetAtTime($('volume').value/100,ctx.currentTime,.01)};
 track($('volume'));
-function audition(){
+function unlock(){
  if(!ctx){
   ctx=new AudioContext();master=ctx.createGain();master.connect(ctx.destination);master.gain.value=$('volume').value/100;
  }
- ctx.resume();stop();if(pending)refresh();play();
+ ctx.resume();
+}
+function audition(){
+ unlock();stop();if(pending)refresh();play();
 }
 $('play').onclick=audition;
 function remember(){
@@ -604,6 +740,6 @@ $('save').onclick=()=>{
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 window.onresize=()=>{paint();if(!sources.length)cursor()};
-choose(0,0);
+choose(location.hash==='#chamber'?5:0,location.hash==='#close'?30:0);
 </script>
 </html>
