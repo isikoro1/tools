@@ -117,7 +117,7 @@ const banks={
 0:{title:'銃撃音',labels:['破裂音','低音','金属音','初期反射','残響','遠鳴り','音の高さ','立ち上がり時間','減衰時間','明るさ','反射の遅れ','残響の長さ'],sounds:[
  ['ドライ',93,50,72,12,6,8,59,8,32,82,29,28],['重低音',66,97,45,56,38,62,22,21,73,43,54,58],['屋内反響',70,55,35,95,87,25,47,12,49,63,26,66],
  ['鋭い破裂',98,37,91,21,13,6,78,2,21,97,37,18],['遠景',25,58,10,62,54,93,32,89,86,16,98,84],['シネマ',84,93,68,71,63,76,35,6,66,76,82,89]]},
-2:{title:'排莢音',labels:['衝撃','金属の響き','跳ね返り','転がり','残響','床の低音'],sounds:[
+2:{title:'薬莢落下音',labels:['衝撃','金属の響き','跳ね返り','転がり','残響','床の低音'],sounds:[
  ['硬い床',76,90,85,48,24,24],['木の床',71,31,38,27,12,87],['長い響き',42,100,58,22,74,21]]},
 3:{title:'スライド音',labels:['擦れ','低音','クリック','金属の響き','残響','軋み'],sounds:[
  ['軽い',65,24,84,40,10,17],['重い',70,94,66,59,25,40],['軋む',86,40,58,22,31,94]]},
@@ -304,9 +304,9 @@ function metal(){
    }
   }
   if(mode===2){
-   strike(.017,1,b,f,a,1);
-   [.237,.383,.464,.514,.55].forEach((t,k)=>strike(t,.65*.67**k,d,d,d,1+.009*k));
-   for(let k=0;k<23;k++)strike(.60+.038*k-.00065*k*k,.14*.91**k,e,e,e,.76+.04*Math.sin(k));
+   strike(0,1,b,f,a,1);
+   [.220,.366,.447,.497,.533].forEach((t,k)=>strike(t,.65*.67**k,d,d,d,1+.009*k));
+   for(let k=0;k<23;k++)strike(.583+.038*k-.00065*k*k,.14*.91**k,e,e,e,.76+.04*Math.sin(k));
   }else{
    const slow=mode===4&&preset===2;
    const span=gestures[preset-3]?.[2]??(mode===3?.115:slow?.285:.16);
@@ -325,8 +325,9 @@ function metal(){
  }
 }
 // Synthesized game cues. Each event has an independent noise source and decay.
-banks[5]={title:'チャンバーアクション',labels:['クリック','厚み','擦れ','排莢音','残響','戻り音'],sounds:[
- ['軽快',86,38,41,56,13,81],['硬質',92,57,28,83,18,94],['控えめ',57,49,32,21,8,55]
+banks[5]={title:'チャンバーアクション',labels:['クリック','厚み','擦れ','残響','戻り音'],sounds:[
+ ['基準',90,30,60,5,92],['乾いた金属',95,19,46,2,96],['硬質',98,43,48,4,100],
+ ['擦れ強め',86,28,87,5,91],['軽快',83,18,50,3,83],['重め',91,59,66,7,94]
 ]};
 banks[0].sounds.push(
  ['乾いた反射',96,64,38,78,18,18,57,3,30,81,54,24],
@@ -337,39 +338,59 @@ banks[0].sounds.push(
  ['重い反射',83,89,28,82,32,39,36,6,43,58,68,39]
 );
 function chamberLayers(){
+ // Original procedural cues. No casing impact or rolling layer.
  length=rate*2;
  layers=Array.from({length:5},pair);
- const pitch=[1.08,1.23,.91][preset];
+ const [span,pitch,mass,returnSpan]=[
+  [.088,1,.97,.023],[.071,1.17,.80,.018],[.092,1.09,1.16,.021],
+  [.108,.94,.94,.026],[.061,1.22,.72,.016],[.103,.83,1.34,.032]
+ ][preset];
  for(let c=0;c<2;c++){
-  const [click,body,scrape,ring,close]=layers.map(l=>l[c]);
-  let seed=127+c+241*preset;
-  const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1);
-  function tick(out,at,gain,base,life){
-   const start=Math.round(at*rate)+c*3;
-   let z=0;
-   for(let i=0;i<rate*life*9;i++){
-    const t=i/rate,x=noise(),p=tau*t*base*pitch;
-    z+=.47*(x-z);
-    out[start+i]+=gain*((x-z)*Math.exp(-3*t/life)+(.32*Math.sin(p)+.19*Math.sin(1.71*p)+.12*Math.sin(2.34*p))*Math.exp(-t/life));
+  const [click,body,scrape,,close]=layers.map(l=>l[c]);
+  let seed=8191+preset*311;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1);
+  function burst(out,at,gain,life,bright,weight){
+   const offset=Math.round(at*rate)+c*2;
+   const bands=[1350,2550,3970,6150,8650].map((hz,i)=>{
+    const w=tau*hz*pitch/rate,r=Math.exp(-1/(rate*(.00065+.00018*i)));
+    return {a:2*r*Math.cos(w),b:r*r,k:Math.sin(w)*.24,y1:0,y2:0};
+   });
+   let low=0,fast=0;
+   for(let j=0;j<Math.ceil(rate*life*7);j++){
+    const t=j/rate,x=rand();
+    low+=.085*(x-low);fast+=.48*(x-fast);
+    const drive=(x-low)*Math.exp(-t/(life*.48));
+    let sum=0;
+    bands.forEach((b,i)=>{
+     const y=b.a*b.y1-b.b*b.y2+b.k*drive;
+     b.y2=b.y1;b.y1=y;
+     sum+=y*[.57,.8,1,.94,.56][i]*(i>=3?bright:1);
+    });
+    out[offset+j]+=gain*Math.min(1,(j+1)/9)*(sum*.68+bright*.46*(x-fast)*Math.exp(-t/(life*.31))+weight*.38*low*Math.exp(-t/life));
    }
   }
-  tick(click,.004,.74,1910,.006);
-  tick(click,.021,.94,2650,.009);
-  tick(body,.022,.72,492,.014);
-  tick(body,.031,.32,782,.012);
-  let z=0;
-  for(let i=0;i<rate*.046;i++){
-   const x=noise();z+=.4*(x-z);
-   scrape[i]+=Math.sin(Math.PI*i/(rate*.046))*(x-z)*.48;
+  function friction(out,at,dur,gain){
+   const off=Math.round(at*rate)+c*2,n=Math.round(dur*rate);
+   let low=0,high=0,grit=0,next=0;
+   for(let j=0;j<n;j++){
+    const u=j/n,x=rand();
+    low+=.16*(x-low);high+=.67*(x-high);
+    if(j>=next){grit=.20+.80*Math.abs(rand());next=j+Math.floor(28+155*Math.abs(rand()))}
+    out[off+j]+=gain*Math.sin(Math.PI*u)**.75*(.55+.45*u)*((high-low)*.75+(x-high)*.22)*grit;
+   }
   }
-  for(const [at,g] of [[.228,.52],[.349,.26],[.423,.17],[.462,.08]]){
-   tick(ring,at,g,2940,.031);
-   tick(ring,at+.004,g*.36,4270,.049);
-  }
-  tick(close,.008,.59,2540,.006);
-  tick(close,.033,.86,1310,.012);
-  tick(close,.036,.74,374,.013);
-  tick(close,.044,.45,3220,.008);
+  burst(click,.006,.12,.003,.70,.3);
+  friction(scrape,.009,span,.30);
+  burst(click,span*.47,.18,.0035,.83,.28);
+  burst(click,span*.76,.25,.003,.90,.3);
+  burst(click,span+.008,.90,.0046,.86,.48);
+  burst(click,span+.015,.28,.0032,.93,.25);
+  burst(body,span+.008,.32*mass,.006,.22,1.7);
+  friction(close,.003,returnSpan,.21);
+  burst(close,returnSpan-.003,.23,.0032,.86,.35);
+  burst(close,returnSpan+.007,1.00,.0048,1.14,.58*mass);
+  burst(close,returnSpan+.012,.45,.0035,1.07,.5);
+  burst(close,returnSpan+.024,.13,.0032,.79,.5);
  }
 }
 // Independent buffers let the second cue sound without cutting off the first.
@@ -538,12 +559,13 @@ function render(){
 function mixAudio(part){
  if(mode===0)gun();
  const vocal=false;
- const out=pair(),wet=values[4]/100;
+ const mixValues=mode===5?[values[0],values[1],values[2],0,values[3],values[4]]:values;
+ const out=pair(),wet=mixValues[4]/100;
  for(let c=0;c<2;c++){
   const y=out[c];
   if(!vocal){
   const [a,b,d,e,f]=layers.map(l=>l[c]);
-  const [A,B,D,E,,F]=values.map(v=>v/100);
+  const [A,B,D,E,,F]=mixValues.map(v=>v/100);
   for(let i=0;i<length;i++)y[i]=(part===2?0:A*a[i]+B*b[i]+D*d[i]+E*e[i])+(part===1?0:F*f[i]);
   }
   if(wet){
@@ -740,6 +762,6 @@ $('save').onclick=()=>{
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 window.onresize=()=>{paint();if(!sources.length)cursor()};
-choose(location.hash==='#chamber'?5:0,location.hash==='#close'?30:0);
+choose(location.hash==='#chamber'?5:location.hash==='#casing'?2:0,location.hash==='#close'?30:0);
 </script>
 </html>
