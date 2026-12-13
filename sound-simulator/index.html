@@ -71,10 +71,19 @@ aside.row{gap:5px}aside button{padding:0 10px}
 #back:disabled{opacity:.45;cursor:default}
 @media(max-width:480px){aside button{padding:0 6px;font-size:11px}aside b{font-size:11px}h1{font-size:18px}aside.row{gap:3px}}
 @media(max-width:360px){aside button{padding:0 4px}:is(#mix,#shape) label{font-size:12px}}
+#groups{display:flex;gap:4px}
+#groups button{flex:1;font-size:13px;padding:0;height:34px}
+#groups [aria-pressed=true]{background:#333934;color:#fff}
+#picks{display:flex;gap:6px;margin-bottom:12px}
+#picks button{height:36px;padding:0 10px;font-size:12px}
+#swap{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#swap:disabled{opacity:.53;cursor:default}
+@media(max-width:380px){#presets button{font-size:11px}#picks button{font-size:11px;padding:0 5px}}
 </style>
 <main>
 <header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>銃撃音シミュレーター</h1><small>ISIKORO.DEV / GUN</small></header>
-<nav><div class="tabs" id="types"></div><div class="strip" id="presets"></div></nav>
+<nav><div class="tabs" id="types"></div><div id="groups"></div><div class="strip" id="presets"></div></nav>
+<div id="picks"><button id="keep">今の音をキープ</button><button disabled id="swap">キープ音と交換</button></div>
 <div class="strip" id="comparison" hidden>
 <button id="original">▶ A　現行音</button>
 <button id="physical">▶ B　物理モデル</button>
@@ -108,15 +117,62 @@ const banks={
 4:{title:'弾確認音',labels:['擦れ','低音','クリック','金属の響き','残響','軋み'],sounds:[
  ['静か',33,17,41,18,8,22],['硬質',53,32,91,87,17,24],['ゆっくり',74,55,62,27,34,58]]}
 };
+banks[0].sounds.push(
+ ['紙の破裂',100,14,9,4,2,0,93,1,8,98,8,6],
+ ['硬い粒',83,34,70,14,10,2,71,4,19,89,15,18],
+ ['短い低音',47,100,23,8,1,6,24,9,12,41,8,8],
+ ['布越し',34,66,14,9,8,7,38,45,28,6,35,13],
+ ['高い割れ',95,27,48,22,11,3,100,2,23,95,12,14],
+ ['乾いた木',79,53,6,29,6,5,61,14,27,46,18,9],
+ ['腹に響く',48,98,9,33,22,61,14,32,65,29,61,37],
+ ['鈍い衝撃',62,89,18,10,8,18,28,46,51,9,17,24],
+ ['二段の響き',78,87,34,34,27,52,35,11,70,56,50,57],
+ ['地響き',35,91,7,43,35,93,8,55,90,23,83,68],
+ ['歪んだ低音',90,98,28,19,16,33,44,2,57,77,20,29],
+ ['重い余波',58,82,17,52,26,89,24,22,84,47,79,79],
+ ['狭い部屋',81,49,67,99,45,7,68,7,33,92,3,18],
+ ['石の回廊',74,63,23,92,78,34,54,11,46,62,46,76],
+ ['トンネル',64,70,36,98,62,48,41,18,58,50,74,81],
+ ['谷の反響',68,47,12,96,28,59,51,17,38,67,98,86],
+ ['霧の奥',24,60,4,47,54,77,29,99,72,10,90,82],
+ ['鉄の広間',80,41,96,86,83,22,77,5,48,93,54,65],
+ ['レトロ',79,58,12,16,7,2,84,1,38,82,30,16],
+ ['電撃',92,39,87,32,24,14,89,4,51,97,22,33],
+ ['低いパルス',36,96,12,45,33,52,19,19,63,39,54,66],
+ ['ガラス質',83,19,99,64,67,6,95,7,63,93,46,49],
+ ['逆流',68,74,35,60,47,56,55,58,81,75,52,58],
+ ['空間の裂け目',85,83,52,78,71,65,35,15,78,72,83,88]
+);
+// Duration, friction, resonance and accent rhythm vary independently.
+const gestures=[
+ ['カチッ',.062,.023,.69,.35,0,25,17,100,38,6,4],
+ ['コトッ',.087,.031,1.53,.38,1,41,76,49,15,9,9],
+ ['チャキッ',.104,.037,.77,.51,2,30,30,81,89,13,7],
+ ['ガチャン',.151,.044,1.24,.56,2,37,89,86,76,23,11],
+ ['ズチャン',.173,.079,1.48,.78,3,79,95,58,56,20,29],
+ ['カラッ',.124,.048,.87,.48,4,38,22,79,57,14,8],
+ ['二段クリック',.206,.034,1.03,.4,0,24,51,99,29,6,5],
+ ['重いロック',.238,.063,1.78,.77,1,52,98,73,38,14,15],
+ ['鋼の余韻',.167,.045,.94,.57,5,26,45,61,98,42,11],
+ ['くぐもり',.199,.058,1.55,.39,1,33,80,28,13,3,12],
+ ['ざらつき',.142,.091,1.18,.96,3,93,54,40,36,9,65],
+ ['細いバネ',.117,.038,.64,.74,5,43,18,65,74,26,62],
+ ['遅い戻り',.359,.073,1.21,.63,2,57,61,83,56,17,16],
+ ['小刻み',.093,.041,.79,.85,4,49,36,91,51,5,18],
+ ['重い連結',.283,.083,1.69,.85,4,64,92,71,62,22,32]
+];
+for(const g of gestures)banks[3].sounds.push([g[0],...g.slice(6)]);
+const groups={0:['基本','短音','低音','反響','変調'],3:['基本','機械感','質感']};
 // A moving contact crosses a seeded rough surface. The resulting forces
 // drive a bank of independent damped oscillators, one per vibration mode.
 function modalMetal(){
  const quiet=mode===4;
+ const g=quiet?null:gestures[preset-3];
  // Two gestures: a compact double accent or two soft ticks with a pause.
- const gap=(quiet?[.42,.34,.71]:[.109,.155,.139])[preset];
- const span=(quiet?[.033,.026,.053]:[.043,.056,.067])[preset];
- const weight=mode===3?[.98,1.27,.89][preset]:[1.08,.93,1.02][preset];
- const rough=mode===3?[.55,.76,1][preset]:[.43,.64,.83][preset];
+ const gap=g?.[1]??(quiet?[.42,.34,.71]:[.109,.155,.139])[preset];
+ const span=g?.[2]??(quiet?[.033,.026,.053]:[.043,.056,.067])[preset];
+ const weight=g?.[3]??(mode===3?[.98,1.27,.89][preset]:[1.08,.93,1.02][preset]);
+ const rough=g?.[4]??(mode===3?[.55,.76,1][preset]:[.43,.64,.83][preset]);
  const result=Array.from({length:5},pair);
  let seed=8321+mode*100+preset;
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -140,6 +196,15 @@ function modalMetal(){
   accent(firstBeat,.65,.54,.87);
   accent(firstBeat+.006,.12,.24,.23);
   accent(secondBeat,.46,.67,.66);
+ }else if(g){
+  const style=g[5];
+  accent(firstBeat,style===1?1:.6,style===0?.84:.36,.8);
+  if(style===3)accent(firstBeat-.027,.31,.09,.26);
+  if(style===4)for(let n=1;n<=3;n++)accent(firstBeat+.014*n,.16*n,.25,.63/n);
+  if(style===2||style===5)accent(secondBeat-.014,.16,.49,.31);
+  accent(secondBeat,style===1?1:.61,style===1?.14:1,style===0?1:.74);
+  if(style>=2)accent(secondBeat+.008,.19,.46,.26);
+  if(style===5)accent(secondBeat+.031,.04,.37,.09);
  }else{
   accent(firstBeat-.022,.21,.16,.24);
   accent(firstBeat,1,.38,.86);
@@ -184,7 +249,7 @@ function modalMetal(){
   const hz=freq/Math.sqrt(weight),pan=(rand()-.5)*.32;
   const decay=life*(.8+.4*rand())*weight;
   if(freq<700)resonate(body,result[1],hz,decay*.67,.55+rand(),pan);
-  else resonate(bright,result[3],hz,decay*(quiet?.43:1.15),.55+rand(),pan);
+  else resonate(bright,result[3],hz,decay*(quiet?.43:g?[.45,.61,1.12,.73,.58,2.22][g[5]]:1.15),.55+rand(),pan);
   if(freq>600){
    resonate(contact,result[0],hz,decay*.18,.5+rand(),pan);
    resonate(stick,result[4],hz,decay*.45,freq<2400?1:.34,pan);
@@ -237,8 +302,8 @@ function metal(){
    for(let k=0;k<23;k++)strike(.60+.038*k-.00065*k*k,.14*.91**k,e,e,e,.76+.04*Math.sin(k));
   }else{
    const slow=mode===4&&preset===2;
-   const span=mode===3?.115:slow?.285:.16;
-   for(const at of [.022,mode===3?.175:slow?.84:.55]){
+   const span=gestures[preset-3]?.[2]??(mode===3?.115:slow?.285:.16);
+   for(const at of [.022,mode===3?(gestures[preset-3]?.[1]??.153)+.022:slow?.84:.55]){
     strike(at,.54,e,b,d,.85);
     let z=0;
     for(let j=0;j<rate*span;j++){
@@ -280,6 +345,36 @@ function gun(){
    const phase=tau*ratio*(55*t+2.07*(1-Math.exp(-84*t)));
    body[i]=env*(.8*Math.sin(phase)+bass*4.2+.19*Math.sin(1.49*phase))*Math.exp(-16*u);
   }
+  // Additional timbres affect the source before the room so reflections match.
+  if(preset>=6){
+   let hold=0,filter=0;
+   for(let i=0;i<rate;i++){
+    const t=i/rate,q=t*ratio;
+    const ring=(hz,k)=>Math.sin(tau*hz*q)*Math.exp(-k*t);
+    if(preset<12){
+     const k=preset-6;
+     snap[i]*=Math.exp(-[94,33,43,18,25,21][k]*t);
+     body[i]+=.21*ring([310,560,158,125,920,324][k],50);
+     if(k===1||k===4)snap[i]+=.36*ring(k===1?1480:2130,98);
+    }else if(preset<18){
+     const k=preset-12;
+     body[i]+=.42*ring([44,71,99,39,84,64][k],7+k);
+     if(k===2||k===5)body[i]+=.46*Math.sin(346*t)*Math.exp(-Math.abs(t-(k===2?.076:.15))*34);
+     if(k===4)body[i]=.82*Math.tanh(2.9*body[i]);
+    }else if(preset>=24){
+     const k=preset-24;
+     if(k===0){if(i%9===0)hold=Math.round(snap[i]*8)/8;snap[i]=hold}
+     if(k===1)snap[i]+=.61*Math.sin(tau*(480*q+41*(1-Math.exp(-84*q))))*Math.exp(-26*t);
+     if(k===2)body[i]=Math.sin(tau*(76*t+9*(1-Math.exp(-40*t))))*Math.exp(-7*t);
+     if(k===3)metal[i]+=.18*(ring(1291,8)+ring(1917,11)+ring(3731,15));
+     if(k===4)snap[i]+=.54*snap[Math.max(0,Math.round(rate*.16)-i)]*Math.min(1,Math.max(0,(.16-t)*110));
+     if(k===5)body[i]*=1.45*Math.cos(tau*(113*t+212*t*t));
+    }
+    if(preset===9||preset===22){
+     filter+=.06*(snap[i]-filter);snap[i]=filter;
+    }
+   }
+  }
   seed+=c*7851;
   for(const [at,gain] of [[.002,.8],[.058,.55],[.085,.34],[.097,.15]]){
    const offset=Math.round(at*rate*Math.sqrt(stretch))+c*3;
@@ -288,9 +383,14 @@ function gun(){
     metal[j+offset]+=gain*(noise()*.7*Math.exp(-420*t)+(.21*Math.sin(12530*q)+.15*Math.sin(21340*q)+.11*Math.sin(34600*q))*Math.exp(-97*t));
    }
   }
-  for(const ms of [14,24,38,59,86,137,208,286]){
+  const taps=[
+   [6,11,15,19,24,27,38],[21,47,85,122,163,210,274,361],
+   [49,98,147,196,245,294],[89,176,287,435,580],
+   [70,118,202,292,369],[16,23,37,42,71,78,90,138,193]
+  ][preset-18]||[14,24,38,59,86,137,208,286];
+  for(const ms of taps){
    const offset=Math.round(rate*size*(ms+noise()*Math.min(9,ms*.19))/1000);
-   const level=(.25+.09*noise())*Math.exp(-ms/130);
+   const level=(.25+.09*noise())*Math.exp(-ms/(preset===21?395:preset===20?241:130));
    let damp=0;
    for(let j=0;j<rate*.7;j++){
     damp+=(.17+.43*Math.exp(-ms/86))*(snap[j]+body[j]-damp);
@@ -397,7 +497,24 @@ function buttons(id,names,index,select){
  }));
 }
 function track(el){el.style.setProperty('--v',el.value+'%')}
-function choose(m,p){
+const kept=new Map();
+function snapshot(){
+ return {p:preset,mix:values.slice(),model:physical};
+}
+function showKept(){
+ const k=kept.get(mode);
+ $('swap').disabled=!k;
+ $('swap').textContent=k?'⇄ '+banks[mode].sounds[k.p][0]+' と交換':'キープ音と交換';
+}
+$('keep').onclick=()=>{kept.set(mode,snapshot());showKept()};
+$('swap').onclick=()=>{
+ const k=kept.get(mode);
+ if(!k)return;
+ kept.set(mode,snapshot());
+ physical=k.model;
+ choose(mode,k.p,k.mix);audition();
+};
+function choose(m,p,custom){
  stop();
  const changed=!layers||mode!==m;
  mode=m;preset=p;
@@ -407,10 +524,16 @@ function choose(m,p){
  if(m===2)metal();
  if(m===3||m===4)selectModel(physical);
  const bank=banks[m],sound=bank.sounds[p];
- values=sound.slice(1);
+ values=custom?custom.slice():sound.slice(1);
+ showKept();
  $('types').hidden=modes.length===1;
  buttons('types',modes.map(i=>banks[i].title),modes.indexOf(m),i=>choose(modes[i],0));
- buttons('presets',bank.sounds.map(x=>x[0]),p,i=>choose(m,i));
+ const page=Math.floor(p/6);
+ $('groups').hidden=!groups[m];
+ buttons('groups',groups[m]||[],page,i=>{choose(m,i*6);audition()});
+ buttons('presets',bank.sounds.slice(page*6,page*6+6).map(x=>x[0]),p%6,i=>{
+  choose(m,page*6+i);audition();
+ });
  $('name').textContent=sound[0]+(m===1?'　↻':'');
 
  const controls=bank.labels.map((name,i)=>{
