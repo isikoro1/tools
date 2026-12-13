@@ -956,11 +956,12 @@ $('swap').onclick=()=>{
  physical=k.model;
  choose(mode,k.p,k.mix);audition();
 };
-function choose(m,p,custom){
+function choose(m,p,custom,preserveHistory=false){
  stop();
  const changed=!layers||mode!==m;
  mode=m;preset=p;
- historyMix=[];$('back').disabled=true;
+ if(!preserveHistory)historyMix=[];
+ $('back').disabled=!historyMix.length;
 
  $('comparison').hidden=m!==3&&m!==4;
  hold.hidden=m!==5;
@@ -1010,29 +1011,30 @@ function audition(){
 }
 $('play').onclick=audition;
 function remember(){
- historyMix.push(values.slice());
+ historyMix.push(snapshot());
  if(historyMix.length>50)historyMix.shift();
  $('back').disabled=false;
 }
 $('back').onclick=()=>{
  if(!historyMix.length)return;
- stop();values=historyMix.pop();$('back').disabled=!historyMix.length;
- document.querySelectorAll('section label input[type=range]:not(#volume)').forEach((r,i)=>{
-  r.value=values[i];track(r);r.previousElementSibling.value=r.value;
- });
- refresh();audition();
+ const previous=historyMix.pop();
+ physical=previous.model;
+ choose(mode,previous.p,previous.mix,true);
+ audition();
 };
+function randomCandidate(bank,current,rng=Math.random){
+ const count=bank.sounds.length;
+ // All presets in the current category are eligible, except the current
+ // one when alternatives exist. Every mixer parameter spans its full range.
+ const draw=Math.floor(rng()*Math.max(1,count-1));
+ const p=count>1?draw+(draw>=current?1:0):0;
+ const mix=bank.sounds[p].slice(1).map(()=>Math.floor(rng()*101));
+ return {p,mix};
+}
 $('random').onclick=()=>{
  remember();
- // Vary the current mix, keeping the selected preset and monitor level.
- stop();
- document.querySelectorAll('section label input[type=range]:not(#volume)').forEach((r,i)=>{
-  const lo=Math.max(0,values[i]-10),hi=Math.min(100,values[i]+10);
-  const n=lo+Math.floor(Math.random()*(hi-lo));
-  values[i]=n>=values[i]?n+1:n;
-  r.value=values[i];track(r);r.previousElementSibling.value=r.value;
- });
- refresh();
+ const next=randomCandidate(banks[mode],preset);
+ choose(mode,next.p,next.mix,true);
  audition();
 };
 $('stop').onclick=stop;
