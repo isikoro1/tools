@@ -71,10 +71,19 @@ aside.row{gap:5px}aside button{padding:0 10px}
 #back:disabled{opacity:.45;cursor:default}
 @media(max-width:480px){aside button{padding:0 6px;font-size:11px}aside b{font-size:11px}h1{font-size:18px}aside.row{gap:3px}}
 @media(max-width:360px){aside button{padding:0 4px}#mix label{font-size:12px}}
-#random,.strip [aria-pressed=true]{background:#d4f7ed;color:#07554b;border-color:#259983}output{color:#07554b}</style>
+#random,.strip [aria-pressed=true]{background:#d4f7ed;color:#07554b;border-color:#259983}output{color:#07554b}#groups{display:flex;gap:4px}
+#groups button{flex:1;font-size:13px;padding:0;height:34px}
+#groups [aria-pressed=true]{background:#333934;color:#fff}
+#picks{display:flex;gap:6px;margin-bottom:12px}
+#picks button{height:36px;padding:0 10px;font-size:12px}
+#swap{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#swap:disabled{opacity:.53;cursor:default}
+@media(max-width:380px){#presets button{font-size:11px}#picks button{font-size:11px;padding:0 5px}}
+</style>
 <main>
 <header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>空間音シミュレーター</h1><small>ISIKORO.DEV / SPACE</small></header>
-<nav><div class="tabs" id="types"></div><div class="strip" id="presets"></div></nav>
+<nav><div class="tabs" id="types"></div><div id="groups"></div><div class="strip" id="presets"></div></nav>
+<div id="picks"><button id="keep">今の音をキープ</button><button disabled id="swap">キープ音と交換</button></div>
 <section>
 <div class="display">
 <div class="row"><span id="name"></span><time id="clock"></time></div>
@@ -97,6 +106,68 @@ const banks={
 1:{title:'廃墟音',labels:['風','地鳴り','水滴','金属の軋み','残響','電気ノイズ'],sounds:[
  ['地下通路',30,64,85,12,86,26],['廃工場',45,70,10,92,58,72],['吹き抜け',95,28,24,50,35,0]]}
 };
+const groups={1:['廃屋','水辺','異変']};
+// Atmospheres have independent wind cycles, drone notes and event scores.
+const scenes=[
+ ['窓の隙間',88,13,0,8,38,0, 4,62,0,1],
+ ['空の病室',11,34,12,13,36,52, 1,61,2,2],
+ ['崩れた屋根',75,46,19,68,42,2, 5,37,5,4],
+ ['水没階段',19,44,100,18,92,3, 2,40,16,2],
+ ['雨の倉庫',59,29,93,31,63,7, 3,51,44,3],
+ ['排水トンネル',41,72,77,12,84,0, 5,31,9,1],
+ ['凍った水槽',22,30,62,63,71,0, 1,84,4,3],
+ ['滴る配管',13,26,88,57,48,19, 3,59,23,6],
+ ['地下貯水池',26,80,55,6,98,1, 2,33,5,1],
+ ['老朽エレベーター',17,69,0,85,49,49, 3,57,0,6],
+ ['切れかけの灯り',7,18,0,14,26,93, 1,50,0,1],
+ ['遠い振動',33,92,7,26,75,7, 2,32,2,2],
+ ['錆びた扉',38,27,0,100,65,1, 4,45,0,4],
+ ['空調の残響',71,49,0,3,49,71, 1,74,0,1],
+ ['無人の機械室',21,75,3,56,57,85, 6,43,1,5]
+];
+for(const scene of scenes)banks[1].sounds.push(scene.slice(0,7));
+function ruins(){
+ length=12*rate;
+ layers=Array.from({length:5},pair);
+ const [cycles,hz,drops,groans]=scenes[preset-3].slice(7);
+ for(let c=0;c<2;c++){
+  let seed=6837+preset*153;
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  const [wind,low,water,rust,hum]=layers.map(l=>l[c]);
+  for(let n=0;n<drops;n++){
+   const at=Math.floor((.1+rand()*11.4)*rate)+c*11;
+   const f=(preset===9?1360:360)+rand()*720,amp=.065+rand()*.17;
+   for(let j=0;j<rate*.4;j++){
+    const t=j/rate;
+    water[at+j]+=amp*Math.sin(tau*f*t*(1+1.4*t))*Math.exp(-32*t)*Math.min(1,t*1300);
+   }
+  }
+  for(let n=0;n<groans;n++){
+   const at=Math.floor((.2+rand()*9.3)*rate)+c*17;
+   const f=hz*(1.8+rand()*4.8),k=preset===15?1.9:2+rand()*9;
+   for(let j=0;j<2.4*rate;j++){
+    const t=j/rate,p=tau*(f*t+f*.054*t*t+.12*Math.sin(34*t));
+    rust[at+j]+=(.095*Math.sin(p)+.048*Math.sin(p*2.63)+.06*(rand()-.5))*Math.exp(-k*t)*Math.min(1,t*(k>6?420:12))*(.7+.3*Math.sin(t*53));
+   }
+  }
+  seed+=c*803;
+  let a=0,b=0,z=0;
+  for(let i=0;i<length;i++){
+   const t=i/rate,p=tau*t/12,x=2*rand()-1;
+   a+=.005*(x-a);b+=(.022+cycles*.008)*(x-b);z+=.001*(a-z);
+   const swell=.56+.26*Math.sin(p*cycles+.45*c)+.16*Math.sin(p*7);
+   wind[i]=(b-a)*swell*.72;
+   if(preset===3)wind[i]+=.04*swell*Math.sin(tau*479*t+4*Math.sin(3*p));
+   low[i]=(.64*a+.73*z+.043*Math.sin(tau*hz*t)+.033*Math.sin(tau*(hz+.25)*t))*(preset===14?.5+.5*Math.cos(3*p):.87);
+   if(preset===7)water[i]+=.056*(x-b)*(.81+.19*Math.cos(4*p));
+   const gate=preset===13?Math.min(1,Math.max(.01,14*(.3+Math.sin(9*p)+.43*Math.sin(22*p)))):.7+.22*Math.sin(5*p);
+   hum[i]=gate*(.044*Math.sin(2*hz*tau*t)+.023*Math.sin(6*hz*tau*t)+.025*x);
+  }
+  for(const l of layers)for(let i=0;i<1500;i++){
+   l[c][i]*=i/1500;l[c][length-1-i]*=i/1500;
+  }
+ }
+}
 const modes=[1];
 let historyMix=[];
 let mode=0,preset=0,layers,values,length,ctx,master,sources=[],start=0,frame;
@@ -227,17 +298,40 @@ function buttons(id,names,index,select){
  }));
 }
 function track(el){el.style.setProperty('--v',el.value+'%')}
-function choose(m,p){
+const kept=new Map();
+function snapshot(){
+ return {p:preset,mix:values.slice(),model:null};
+}
+function showKept(){
+ const k=kept.get(mode);
+ $('swap').disabled=!k;
+ $('swap').textContent=k?'⇄ '+banks[mode].sounds[k.p][0]+' と交換':'キープ音と交換';
+}
+$('keep').onclick=()=>{kept.set(mode,snapshot());showKept()};
+$('swap').onclick=()=>{
+ const k=kept.get(mode);
+ if(!k)return;
+ kept.set(mode,snapshot());
+ 
+ choose(mode,k.p,k.mix);audition();
+};
+function choose(m,p,custom){
  stop();
- const changed=!layers||mode!==m;
+ const changed=!layers||mode!==m||preset!==p;
  mode=m;preset=p;
  historyMix=[];$('back').disabled=true;
- if(m<2&&changed)generate();
+ if(changed){if(p>=3)ruins();else generate()}
  const bank=banks[m],sound=bank.sounds[p];
- values=sound.slice(1);
+ values=custom?custom.slice():sound.slice(1);
+ showKept();
  $('types').hidden=modes.length===1;
  buttons('types',modes.map(i=>banks[i].title),modes.indexOf(m),i=>choose(modes[i],0));
- buttons('presets',bank.sounds.map(x=>x[0]),p,i=>choose(m,i));
+ const page=Math.floor(p/6);
+ $('groups').hidden=!groups[m];
+ buttons('groups',groups[m]||[],page,i=>{choose(m,i*6);audition()});
+ buttons('presets',bank.sounds.slice(page*6,page*6+6).map(x=>x[0]),p%6,i=>{
+  choose(m,page*6+i);audition();
+ });
  $('name').textContent=sound[0]+(m===1?'　↻':'');
 
  $('mix').replaceChildren(...bank.labels.map((name,i)=>{
