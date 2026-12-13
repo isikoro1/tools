@@ -34,7 +34,9 @@ footer{padding:16px 22px;flex-wrap:wrap}
 #volume{width:100px}
 footer label{font-size:12px}
 aside{margin:20px 0 12px}
-aside button{height:34px;font-size:12px}
+aside button{height:36px;font-size:12px;padding:0 12px}
+#random{margin-left:auto;background:#ffdfcb;border-color:#e96630;color:#942c00}
+@media(max-width:360px){aside.row{gap:5px}aside button{padding:0 7px}}
 #mix{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#d8dad3}
 #mix label{display:grid;grid-template-columns:1fr auto;background:#fafaf7;padding:20px 24px 15px;font-weight:bold}
 input{appearance:none;background:transparent;cursor:pointer;width:100%;margin:0;height:28px;grid-column:1/-1}
@@ -74,7 +76,7 @@ nav{display:grid;gap:12px;justify-content:stretch;margin:18px 0 12px}
 <button id="save">↓　WAV保存</button>
 </footer>
 </section>
-<aside class="row"><b>ミキサー</b><button id="reset">初期値に戻す</button></aside>
+<aside class="row"><b>ミキサー</b><button id="random">ランダム</button><button id="reset">初期値に戻す</button></aside>
 <section id="mix"></section>
 </main>
 <script>
@@ -344,11 +346,24 @@ function choose(m,p){
 }
 $('volume').oninput=()=>{track($('volume'));if(master)master.gain.setTargetAtTime($('volume').value/100,ctx.currentTime,.01)};
 track($('volume'));
-$('play').onclick=()=>{
+function audition(){
  if(!ctx){
   ctx=new AudioContext();master=ctx.createGain();master.connect(ctx.destination);master.gain.value=$('volume').value/100;
  }
  ctx.resume();stop();if(pending)refresh();play();
+}
+$('play').onclick=audition;
+$('random').onclick=()=>{
+ // Vary the current mix, keeping the selected preset and monitor level.
+ stop();
+ $('mix').querySelectorAll('input').forEach((r,i)=>{
+  const lo=Math.max(0,values[i]-10),hi=Math.min(100,values[i]+10);
+  const n=lo+Math.floor(Math.random()*(hi-lo));
+  values[i]=n>=values[i]?n+1:n;
+  r.value=values[i];track(r);r.previousElementSibling.value=r.value;
+ });
+ refresh();
+ audition();
 };
 $('stop').onclick=stop;
 $('reset').onclick=()=>choose(mode,preset);
