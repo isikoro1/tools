@@ -60,10 +60,17 @@ nav{display:grid;gap:12px;justify-content:stretch;margin:18px 0 12px}
 @media(max-width:840px){.tabs{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:680px){.tabs button{font-size:clamp(10px,3vw,13px);height:37px}canvas{height:105px}}
 @media(min-width:841px) and (max-height:740px){main{margin:12px auto}nav{margin:10px 0;gap:8px}canvas{height:116px}.display{padding:12px 22px}footer{padding:10px 22px}aside{margin:10px 0}#mix label{padding:12px 20px;gap:6px}}
+#comparison[hidden]{display:none}
+#comparison{margin:0 0 12px}
+#comparison button{flex:1;min-height:40px}
 </style>
 <main>
 <header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>効果音シミュレーター</h1><small>ISIKORO.DEV / AUDIO</small></header>
 <nav><div class="tabs" id="types"></div><div class="strip" id="presets"></div></nav>
+<div class="strip" id="comparison" hidden>
+<button id="original">▶ A　現行音</button>
+<button id="physical">▶ B　物理モデル</button>
+</div>
 <section>
 <div class="display">
 <div class="row"><span id="name"></span><time id="clock"></time></div>
@@ -101,6 +108,112 @@ const banks=[
  {title:'断末魔',labels:['声の高さ','震え','息','かすれ','残響','長さ'],sounds:[
  ['途切れる声',55,78,54,53,23,45],['呻き',20,42,43,54,15,76],['消える声',38,68,92,78,51,97]]}
 ];
+// A moving contact crosses a seeded rough surface. The resulting forces
+// drive a bank of independent damped oscillators, one per vibration mode.
+function modalMetal(){
+ const quiet=mode===4;
+ // Two gestures: a compact double accent or two soft ticks with a pause.
+ const gap=(quiet?[.42,.34,.71]:[.109,.155,.139])[preset];
+ const span=(quiet?[.033,.026,.053]:[.043,.056,.067])[preset];
+ const weight=mode===3?[.98,1.27,.89][preset]:[1.08,.93,1.02][preset];
+ const rough=mode===3?[.55,.76,1][preset]:[.43,.64,.83][preset];
+ const result=Array.from({length:5},pair);
+ let seed=8321+mode*100+preset;
+ const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+ const [contact,body,bright,stick,click]=Array.from({length:5},()=>new Float32Array(length));
+ // Each accent has its own attack, low thud and bright after-ring.
+ function accent(time,low,high,snap){
+  const i=Math.round(time*rate);
+  for(let j=0;j<24;j++){
+   body[i+j]+=low*Math.sin(Math.PI*j/24);
+   if(j<6)bright[i+j]+=high*Math.sin(Math.PI*j/6);
+  }
+  let z=0;
+  for(let j=0;j<620;j++){
+   const x=rand()-.5;
+   z+=.32*(x-z);
+   click[i+j]+=snap*(x-z)*Math.exp(-j/112);
+  }
+ }
+ const firstBeat=.023+span,secondBeat=firstBeat+gap;
+ if(quiet){
+  accent(firstBeat,.65,.54,.87);
+  accent(firstBeat+.006,.12,.24,.23);
+  accent(secondBeat,.46,.67,.66);
+ }else{
+  accent(firstBeat-.022,.21,.16,.24);
+  accent(firstBeat,1,.38,.86);
+  accent(firstBeat+.009,.34,.26,.28);
+  accent(secondBeat-.014,.18,.44,.39);
+  accent(secondBeat,.79,1,1);
+  accent(secondBeat+.007,.2,.57,.42);
+  accent(secondBeat+.024,.07,.19,.12);
+ }
+ for(const beat of [firstBeat,secondBeat]){
+  const count=Math.round(span*rate*(beat===firstBeat?1:.65));
+  const first=Math.round(beat*rate)-count;
+  let x=0,next=0,strain=0,threshold=.6,previous=0;
+  for(let j=0;j<count;j++){
+   const i=first+j,u=j/count,speed=Math.sin(Math.PI*u)*(1+.16*Math.sin(13*u));
+   x+=speed/count;
+   // Irregular distances between surface asperities.
+   if(x>=next){
+    previous=(rand()-.5)*(.25+rough*rand());
+    next=x+(.00012+.0019*rand()**2)*(.6+rough);
+   }
+   contact[i]=(previous+.16*(rand()-.5))*speed;
+   // Simplified stick-slip: elastic displacement builds and releases.
+   strain+=speed*95/count;
+   if(strain>threshold){
+    stick[i]=strain*speed;
+    strain*=.13;threshold=.42+.55*rand();
+   }
+  }
+ }
+ function resonate(input,output,hz,life,gain,pan){
+  const r=Math.exp(-1/(rate*life)),w=tau*hz/rate;
+  const a=2*r*Math.cos(w),b=r*r,k=gain*Math.sin(w);
+  let y1=0,y2=0;
+  for(let i=0;i<length;i++){
+   const y=a*y1-b*y2+k*input[i];
+   output[0][i]+=y*(1-pan);output[1][i]+=y*(1+pan);
+   y2=y1;y1=y;
+  }
+ }
+ for(const [freq,life] of [[183,.012],[349,.009],[621,.017],[1043,.026],[1587,.019],[2317,.032],[3473,.014],[4937,.009],[6781,.007],[9343,.004]]){
+  const hz=freq/Math.sqrt(weight),pan=(rand()-.5)*.32;
+  const decay=life*(.8+.4*rand())*weight;
+  if(freq<700)resonate(body,result[1],hz,decay*.67,.55+rand(),pan);
+  else resonate(bright,result[3],hz,decay*(quiet?.43:1.15),.55+rand(),pan);
+  if(freq>600){
+   resonate(contact,result[0],hz,decay*.18,.5+rand(),pan);
+   resonate(stick,result[4],hz,decay*.45,freq<2400?1:.34,pan);
+  }
+ }
+ for(let i=1;i<length;i++)for(let c=0;c<2;c++){
+  result[2][c][i]=click[i];
+  result[0][c][i]+=contact[i]*.85;
+ }
+ // Set independent RMS targets so long friction in A cannot dominate B.
+ const targets=quiet?[.010,.032,.041,.024,.006]:[.023,.077,.064,.092,.014];
+ result.forEach((pair,k)=>{
+  const energy=pair.reduce((sum,ch)=>ch.reduce((v,x)=>v+x*x,sum),0);
+  const scale=targets[k]*Math.sqrt(2*length/Math.max(1e-10,energy));
+  for(const channel of pair)for(let i=0;i<length;i++)channel[i]*=scale;
+ });
+ return result;
+}
+let physical=true;
+function selectModel(on){
+ physical=on;
+ $('original').setAttribute('aria-pressed',String(!on));
+ $('physical').setAttribute('aria-pressed',String(on));
+ if(on){length=Math.round(1.5*rate);layers=modalMetal()}
+ else metal();
+}
+for(const id of ['original','physical'])$(id).onclick=()=>{
+ stop();selectModel(id==='physical');refresh();audition();
+};
 function metal(){
  length=rate*(mode===2?2:1.5);
  layers=Array.from({length:5},pair);
@@ -325,7 +438,9 @@ function choose(m,p){
  const changed=!layers||mode!==m;
  mode=m;preset=p;
  if(m<2&&changed)generate();
- if(m>=2&&m<5)metal();
+ $('comparison').hidden=m!==3&&m!==4;
+ if(m===2)metal();
+ if(m===3||m===4)selectModel(physical);
  const bank=banks[m],sound=bank.sounds[p];
  values=sound.slice(1);
  buttons('types',banks.map(x=>x.title),m,i=>choose(i,0));
@@ -377,10 +492,10 @@ $('save').onclick=()=>{
  for(let i=0;i<length;i++)for(let c=0;c<2;c++)v.setInt16(44+i*4+c*2,Math.round(pcm[c][i]*32767),true);
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
- a.download=banks[mode].title+'-'+banks[mode].sounds[preset][0]+'.wav';
+ a.download=banks[mode].title+'-'+banks[mode].sounds[preset][0]+(physical&&(mode===3||mode===4)?'-modal':'')+'.wav';
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 window.onresize=()=>{paint();if(!sources.length)cursor()};
-choose(0,0);
+choose(3,0);
 </script>
 </html>
