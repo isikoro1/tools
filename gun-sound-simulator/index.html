@@ -85,6 +85,17 @@ aside.row{gap:5px}aside button{padding:0 10px}
 #hold[aria-pressed=true]{background:#ff652c;color:#211b16}
 #groups{flex-wrap:wrap}#groups button{min-width:27%}
 @media(min-width:700px){#types{grid-template-columns:repeat(3,1fr)}#types button:last-child{grid-column:auto;height:43px}#groups button{min-width:0}}
+#reference-panel{margin-top:16px;border:1px solid #cdcec7;border-radius:10px;padding:12px 15px;background:#fafaf7}
+#reference-panel summary{cursor:pointer;font-weight:bold}
+#reference-panel p{font-size:12px;line-height:1.6;color:#555}
+#reference-panel input[type=file],#reference-panel input[type=number]{appearance:auto;height:auto;grid-column:auto;font:inherit}
+#reference-panel input[type=number]{width:76px;border:1px solid #c6c7c1;border-radius:4px;padding:6px;background:white}
+#reference-panel select{font:inherit;padding:6px;max-width:100%}
+#ref-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+#ref-controls label{display:flex;gap:4px;font-size:12px}
+#ref-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px}
+#ref-results button{padding:4px 6px;height:auto;min-height:38px;font-size:12px}
+#ref-status{min-height:18px;font-size:12px}
 </style>
 <main>
 <header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>銃撃音シミュレーター</h1><small>ISIKORO.DEV / GUN</small></header>
@@ -109,6 +120,19 @@ aside.row{gap:5px}aside button{padding:0 10px}
 </section>
 <aside class="row"><b>ミキサー</b><button id="random">ランダム</button><button id="back" disabled>戻す</button><button id="reset">初期値に戻す</button></aside>
 <section id="mix"></section><div id="detail" hidden><aside><b>音色・空間</b></aside><section id="shape"></section></div>
+<details id="reference-panel">
+ <summary>参考音に近づける（実験機能）</summary>
+ <p>参考ファイルを端末内で解析し、周波数分布と時間変化が近い独自合成音を探索します。参考音そのものは生成音やWAVに混ぜません。</p>
+ <input id="ref-file" type="file" accept="audio/*,video/mp4,.wav,.mp3,.ogg,.m4a,.mp4" aria-label="参考音ファイル">
+ <div id="ref-controls">
+ <label>開始秒 <input id="ref-start" type="number" min="0" value="0" step=".01"></label>
+ <label>長さ（秒） <input id="ref-duration" type="number" min=".05" max="3" value="2" step=".05"></label>
+ <label id="ref-phase-label" hidden>比較対象 <select id="ref-phase"><option value="1">開く音</option><option value="2">戻る音</option></select></label>
+ <button id="ref-play" type="button" disabled>参考音を試聴</button><button id="ref-fit" type="button" disabled>近い音を探す</button><button id="ref-cancel" type="button" hidden>中止</button>
+ </div>
+ <p id="ref-status" role="status" aria-live="polite">参考ファイルを選択してください。</p>
+ <div id="ref-results"></div>
+</details>
 </main>
 <script>
 'use strict';
@@ -965,6 +989,7 @@ function choose(m,p,custom,preserveHistory=false){
 
  $('comparison').hidden=m!==3&&m!==4;
  hold.hidden=m!==5;
+ $('ref-phase-label').hidden=m!==5;
  if(m===5)chamberLayers();
  if(m===2)casingLayers();
  if(m===3||m===4)selectModel(physical);
@@ -1051,6 +1076,122 @@ $('save').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
  a.download=banks[mode].title+'-'+banks[mode].sounds[preset][0]+(physical&&(mode===3||mode===4)?'-modal':'')+'.wav';
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+
+// Reference-guided search. Only statistical features cross the boundary
+// between the reference decoder and the original synthesis engine.
+function refFeatures(channels,sr){
+ const n=Math.min(...channels.map(ch=>ch.length),Math.round(sr*3)),hop=Math.max(1,Math.round(sr*.005)),env=[];
+ let max=0;
+ for(let i=0;i<n;i+=hop){
+  let sum=0,count=0;
+  for(let j=i;j<Math.min(n,i+hop);j++)for(const ch of channels){sum+=ch[j]*ch[j];count++}
+  const rms=Math.sqrt(sum/Math.max(1,count));env.push(rms);max=Math.max(max,rms);
+ }
+ if(max<1e-6)return null;
+ let first=env.findIndex(v=>v>=max*.045),last=env.length-1;
+ while(last>first&&env[last]<max*.025)last--;
+ const start=Math.max(0,(first-1)*hop),end=Math.min(n,(last+2)*hop);
+ const spectrum=Array(9).fill(0),N=1024,edges=[150,400,900,1800,3500,6500,10000,15000];
+ // Hann-window FFT, using overlapping windows to capture short transients.
+ for(let at=start;at<end;at+=512){
+  const re=new Float64Array(N),im=new Float64Array(N);
+  for(let i=0;i<N;i++){let x=0;const j=at+i-256;if(j>=start&&j<end){for(const ch of channels)x+=ch[j];x/=channels.length}re[i]=x*(.5-.5*Math.cos(2*Math.PI*i/(N-1)))}
+  for(let i=1,j=0;i<N;i++){let bit=N>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){const t=re[i];re[i]=re[j];re[j]=t}}
+  for(let step=2;step<=N;step*=2){const a=-2*Math.PI/step;for(let i=0;i<N;i+=step){for(let k=0;k<step/2;k++){const j=i+k,l=j+step/2,cs=Math.cos(a*k),sn=Math.sin(a*k),x=re[l]*cs-im[l]*sn,y=re[l]*sn+im[l]*cs;re[l]=re[j]-x;im[l]=im[j]-y;re[j]+=x;im[j]+=y}}}
+  for(let k=1;k<N/2;k++){const f=k*sr/N;let b=0;while(b<edges.length&&f>=edges[b])b++;spectrum[b]+=re[k]**2+im[k]**2}
+ }
+ const total=spectrum.reduce((a,b)=>a+b,0)||1;
+ const bands=spectrum.map(v=>Math.log10(.0001+v/total));
+ const timeEdges=[0,.015,.035,.07,.12,.20,.32,.50,.75,1.1,1.6,2.2,3];
+ const energy=Array(timeEdges.length-1).fill(0);
+ for(let i=first;i<=last;i++){const t=(i-first)*hop/sr;let k=0;while(k<energy.length-1&&t>=timeEdges[k+1])k++;energy[k]+=env[i]**2}
+ const all=energy.reduce((a,b)=>a+b,0)||1;
+ return {bands,shape:energy.map(v=>Math.log10(.0001+v/all)),duration:Math.max(.005,(last-first+1)*hop/sr)};
+}
+function refDistance(a,b){
+ if(!a||!b)return Infinity;
+ const mean=(x,y)=>x.reduce((sum,v,i)=>sum+(v-y[i])**2,0)/x.length;
+ return .65*mean(a.bands,b.bands)+.30*mean(a.shape,b.shape)+.05*Math.log(a.duration/b.duration)**2;
+}
+function refRenderCandidate(m,p,mix,part){
+ const before={mode,preset,values,layers,length,cues};
+ try{
+  mode=m;preset=p;values=mix;
+  if(m===5)chamberLayers();else if(m===2)casingLayers();
+  return mixAudio(m===5?part:0);
+ }finally{({mode,preset,values,layers,length,cues}=before)}
+}
+let refBuffer=null,refSource=null,refJob=0,refLoading=0;
+function refClip(){
+ if(!refBuffer)throw Error('参考ファイルを選択してください。');
+ const from=Number($('ref-start').value),dur=Number($('ref-duration').value);
+ if(!Number.isFinite(from)||!Number.isFinite(dur)||from<0||dur<.05||dur>3||from>=refBuffer.duration)throw Error('開始秒と長さを確認してください。');
+ const a=Math.floor(from*refBuffer.sampleRate),b=Math.min(refBuffer.length,a+Math.round(dur*refBuffer.sampleRate));
+ if(b-a<Math.round(.05*refBuffer.sampleRate))throw Error('0.05秒以上の区間を選択してください。');
+ return {channels:Array.from({length:refBuffer.numberOfChannels},(_,i)=>refBuffer.getChannelData(i).subarray(a,b)),sr:refBuffer.sampleRate,from,duration:(b-a)/refBuffer.sampleRate};
+}
+function refStop(){if(refSource){try{refSource.stop()}catch(_){}refSource=null}}
+function refInvalidate(){refJob++;refStop();$('ref-fit').disabled=!refBuffer;$('ref-cancel').hidden=true;$('ref-results').replaceChildren()}
+$('ref-file').onchange=async()=>{
+ const token=++refLoading;refBuffer=null;refInvalidate();$('ref-play').disabled=true;
+ const f=$('ref-file').files[0];if(!f)return;
+ if(f.size>60*1024*1024){$('ref-status').textContent='60 MB以下のファイルを選択してください。';return}
+ try{
+  $('ref-status').textContent='参考ファイルを読み込み中…';
+  unlock();const decoded=await ctx.decodeAudioData(await f.arrayBuffer());
+  if(token!==refLoading)return;refBuffer=decoded;
+  $('ref-start').value=0;$('ref-duration').value=Math.min(2,Math.floor(decoded.duration*100)/100);
+  $('ref-play').disabled=false;$('ref-fit').disabled=false;
+  $('ref-status').textContent='読み込み完了：'+decoded.duration.toFixed(2)+'秒。比較する区間を指定してください。';
+ }catch(e){if(token===refLoading)$('ref-status').textContent='読み込めませんでした。WAVまたはMP3などに変換してください。'}
+};
+for(const id of ['ref-start','ref-duration','ref-phase'])$(id).onchange=()=>{refInvalidate();$('ref-status').textContent='比較区間・対象を更新しました。'};
+$('ref-play').onclick=()=>{
+ try{const clip=refClip();stop();refStop();unlock();const node=ctx.createBufferSource();node.buffer=refBuffer;node.connect(master);refSource=node;node.onended=()=>{if(refSource===node)refSource=null};node.start(0,clip.from,clip.duration)}
+ catch(e){$('ref-status').textContent=e.message}
+};
+$('ref-cancel').onclick=()=>{refInvalidate();$('ref-status').textContent='探索を中止しました。'};
+$('ref-fit').onclick=async()=>{
+ const token=++refJob,m=mode,part=Number($('ref-phase').value);
+ $('ref-results').replaceChildren();$('ref-fit').disabled=true;$('ref-cancel').hidden=false;
+ refStop();stop();unlock();
+ try{
+  const clip=refClip(),target=refFeatures(clip.channels,clip.sr);
+  if(!target)throw Error('選択区間に有効な音がありません。');
+  const bank=banks[m],best=[],count=bank.sounds.length;
+  // Scan all presets, then refine the strongest candidates with bounded
+  // stochastic variations. Never mix reference samples into generated PCM.
+  const score=(p,mix)=>({p,mix,score:refDistance(target,refFeatures(refRenderCandidate(m,p,mix,part),rate))});
+  for(let p=0;p<count;p++){
+   if(token!==refJob)return;
+   best.push(score(p,bank.sounds[p].slice(1)));
+   $('ref-status').textContent='プリセットを探索：'+(p+1)+' / '+count;
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  best.sort((a,b)=>a.score-b.score);
+  const refined=best.slice(0,8);
+  for(let i=0;i<refined.length;i++){
+   let current=refined[i];
+   for(let j=0;j<4;j++){
+    if(token!==refJob)return;
+    const mix=current.mix.map(v=>Math.max(0,Math.min(100,Math.round(v+(Math.random()-.5)*(j<2?50:24)))));
+    const candidate=score(current.p,mix);if(candidate.score<current.score)current=candidate;
+    $('ref-status').textContent='候補を最適化：'+(i*4+j+1)+' / '+(refined.length*4);
+    await new Promise(resolve=>setTimeout(resolve,0));
+   }
+   refined[i]=current;
+  }
+  refined.sort((a,b)=>a.score-b.score);
+  const results=refined.filter(x=>Number.isFinite(x.score)).slice(0,6);
+  if(!results.length)throw Error('有効な候補が生成されませんでした。');
+  $('ref-status').textContent=bank.title+'：解析上近い順に'+results.length+'候補。実際の音質は試聴で評価してください。';
+  $('ref-results').replaceChildren(...results.map((x,i)=>{
+   const b=document.createElement('button');b.type='button';b.textContent=(i+1)+'位：'+bank.sounds[x.p][0];
+   b.onclick=()=>{refStop();if(mode===m)remember();choose(m,x.p,x.mix,mode===m);audition()};return b;
+  }));
+ }catch(e){if(token===refJob)$('ref-status').textContent=e.message}
+ finally{if(token===refJob){$('ref-fit').disabled=!refBuffer;$('ref-cancel').hidden=true}}
 };
 window.onresize=()=>{paint();if(!sources.length)cursor()};
 const hash=location.hash;
