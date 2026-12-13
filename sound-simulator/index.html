@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>効果音シミュレーター | isikoro.dev</title>
+<title>銃撃音シミュレーター | isikoro.dev</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#efeee9;color:#212321;font:14px Arial,"Noto Sans JP",sans-serif}
@@ -37,8 +37,8 @@ aside{margin:20px 0 12px}
 aside button{height:36px;font-size:12px;padding:0 12px}
 #random{margin-left:auto;background:#ffdfcb;border-color:#e96630;color:#942c00}
 @media(max-width:360px){aside.row{gap:5px}aside button{padding:0 7px}}
-#mix{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#d8dad3}
-#mix label{display:grid;grid-template-columns:1fr auto;background:#fafaf7;padding:20px 24px 15px;font-weight:bold}
+:is(#mix,#shape){display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#d8dad3}
+:is(#mix,#shape) label{display:grid;grid-template-columns:1fr auto;background:#fafaf7;padding:20px 24px 15px;font-weight:bold}
 input{appearance:none;background:transparent;cursor:pointer;width:100%;margin:0;height:28px;grid-column:1/-1}
 input::-webkit-slider-runnable-track{height:5px;background:linear-gradient(to right,#fa6126 var(--v),#dedfd8 var(--v));border-radius:5px}
 input::-webkit-slider-thumb{appearance:none;background:#282b28;width:14px;height:20px;border-radius:4px;margin-top:-8px}
@@ -50,7 +50,7 @@ main{margin:18px auto}header small{display:none}
 nav{margin:15px 0 10px}.tabs,.strip{width:100%}nav button{flex:1;padding:0 3px;font-size:13px}
 .display{padding:14px}canvas{height:125px}
 footer{padding:12px;gap:7px}footer button,#play{padding:0 10px;min-width:0;flex:auto}footer label{order:4;width:100%}#volume{flex:1}
-#mix{grid-template-columns:1fr 1fr}#mix label{padding:13px;font-size:13px;gap:5px}aside{margin:12px 0 8px}
+:is(#mix,#shape){grid-template-columns:1fr 1fr}:is(#mix,#shape) label{padding:13px;font-size:13px;gap:5px}aside{margin:12px 0 8px}
 }
 
 nav{display:grid;gap:12px;justify-content:stretch;margin:18px 0 12px}
@@ -59,13 +59,21 @@ nav{display:grid;gap:12px;justify-content:stretch;margin:18px 0 12px}
 .strip button{height:36px}
 @media(max-width:840px){.tabs{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:680px){.tabs button{font-size:clamp(10px,3vw,13px);height:37px}canvas{height:105px}}
-@media(min-width:841px) and (max-height:740px){main{margin:12px auto}nav{margin:10px 0;gap:8px}canvas{height:116px}.display{padding:12px 22px}footer{padding:10px 22px}aside{margin:10px 0}#mix label{padding:12px 20px;gap:6px}}
+@media(min-width:841px) and (max-height:740px){main{margin:12px auto}nav{margin:10px 0;gap:8px}canvas{height:116px}.display{padding:12px 22px}footer{padding:10px 22px}aside{margin:10px 0}:is(#mix,#shape) label{padding:12px 20px;gap:6px}}
 #comparison[hidden]{display:none}
 #comparison{margin:0 0 12px}
 #comparison button{flex:1;min-height:40px}
+.tabs{grid-template-columns:repeat(4,1fr)}
+#presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#types[hidden], [hidden]{display:none!important}
+#presets button{font-size:13px;padding:0 4px}
+aside.row{gap:5px}aside button{padding:0 10px}
+#back:disabled{opacity:.45;cursor:default}
+@media(max-width:480px){aside button{padding:0 6px;font-size:11px}aside b{font-size:11px}h1{font-size:18px}aside.row{gap:3px}}
+@media(max-width:360px){aside button{padding:0 4px}:is(#mix,#shape) label{font-size:12px}}
 </style>
 <main>
-<header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>効果音シミュレーター</h1><small>ISIKORO.DEV / AUDIO</small></header>
+<header><h1><svg viewBox="0 0 36 36" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M3 16v5m7-12v18M18 3v30m8-22v14m7-10v6"/></svg>銃撃音シミュレーター</h1><small>ISIKORO.DEV / GUN</small></header>
 <nav><div class="tabs" id="types"></div><div class="strip" id="presets"></div></nav>
 <div class="strip" id="comparison" hidden>
 <button id="original">▶ A　現行音</button>
@@ -83,31 +91,23 @@ nav{display:grid;gap:12px;justify-content:stretch;margin:18px 0 12px}
 <button id="save">↓　WAV保存</button>
 </footer>
 </section>
-<aside class="row"><b>ミキサー</b><button id="random">ランダム</button><button id="reset">初期値に戻す</button></aside>
-<section id="mix"></section>
+<aside class="row"><b>ミキサー</b><button id="random">ランダム</button><button id="back" disabled>戻す</button><button id="reset">初期値に戻す</button></aside>
+<section id="mix"></section><div id="detail" hidden><aside><b>音色・空間</b></aside><section id="shape"></section></div>
 </main>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), rate=44100, tau=2*Math.PI;
-const banks=[
- {title:'銃撃音',labels:['破裂音','低音','金属音','初期反射','残響','遠鳴り'],sounds:[
- ['ドライ',93,50,72,12,6,8],['重低音',66,97,45,56,38,62],['屋内反響',70,55,35,95,87,25]]},
- {title:'廃墟音',labels:['風','地鳴り','水滴','金属の軋み','残響','電気ノイズ'],sounds:[
- ['地下通路',30,64,85,12,86,26],['廃工場',45,70,10,92,58,72],['吹き抜け',95,28,24,50,35,0]]},
-
- {title:'排莢音',labels:['衝撃','金属の響き','跳ね返り','転がり','残響','床の低音'],sounds:[
+const banks={
+0:{title:'銃撃音',labels:['破裂音','低音','金属音','初期反射','残響','遠鳴り','音の高さ','立ち上がり時間','減衰時間','明るさ','反射の遅れ','残響の長さ'],sounds:[
+ ['ドライ',93,50,72,12,6,8,59,8,32,82,29,28],['重低音',66,97,45,56,38,62,22,21,73,43,54,58],['屋内反響',70,55,35,95,87,25,47,12,49,63,26,66],
+ ['鋭い破裂',98,37,91,21,13,6,78,2,21,97,37,18],['遠景',25,58,10,62,54,93,32,89,86,16,98,84],['シネマ',84,93,68,71,63,76,35,6,66,76,82,89]]},
+2:{title:'排莢音',labels:['衝撃','金属の響き','跳ね返り','転がり','残響','床の低音'],sounds:[
  ['硬い床',76,90,85,48,24,24],['木の床',71,31,38,27,12,87],['長い響き',42,100,58,22,74,21]]},
- {title:'スライド音',labels:['擦れ','低音','クリック','金属の響き','残響','軋み'],sounds:[
+3:{title:'スライド音',labels:['擦れ','低音','クリック','金属の響き','残響','軋み'],sounds:[
  ['軽い',65,24,84,40,10,17],['重い',70,94,66,59,25,40],['軋む',86,40,58,22,31,94]]},
- {title:'弾確認音',labels:['擦れ','低音','クリック','金属の響き','残響','軋み'],sounds:[
- ['静か',33,17,41,18,8,22],['硬質',53,32,91,87,17,24],['ゆっくり',74,55,62,27,34,58]]},
- {title:'クリーチャー',labels:['声の高さ','唸り','息','歪み','残響','長さ'],sounds:[
- ['咆哮',24,96,48,81,55,70],['低い唸り',8,84,25,32,27,96],['金切り声',93,46,68,62,46,34]]},
- {title:'叫び声',labels:['声の高さ','震え','息','かすれ','残響','長さ'],sounds:[
- ['悲鳴',88,45,42,34,45,75],['短い叫び',52,27,28,49,13,17],['絶叫',69,76,60,78,61,89]]},
- {title:'断末魔',labels:['声の高さ','震え','息','かすれ','残響','長さ'],sounds:[
- ['途切れる声',55,78,54,53,23,45],['呻き',20,42,43,54,15,76],['消える声',38,68,92,78,51,97]]}
-];
+4:{title:'弾確認音',labels:['擦れ','低音','クリック','金属の響き','残響','軋み'],sounds:[
+ ['静か',33,17,41,18,8,22],['硬質',53,32,91,87,17,24],['ゆっくり',74,55,62,27,34,58]]}
+};
 // A moving contact crosses a seeded rough surface. The resulting forces
 // drive a bank of independent damped oscillators, one per vibration mode.
 function modalMetal(){
@@ -252,101 +252,65 @@ function metal(){
   }
  }
 }
-// A pulse train and turbulent air excite moving vocal resonances.
-function voice(){
- const [pitch,rough,air,grit,,span]=values.map(n=>n/100);
- const duration=.28+span*2.55;
- length=Math.round((duration+1.25)*rate);
- const out=pair(),beast=mode===5,dying=mode===7;
- const base=(beast?41:dying?88:143)*2**(pitch*(beast?3.25:2.12));
- let phase=0,seed=52,jitter=0;
- const noise=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1);
- const poles=[95,135,220,310].map(bw=>Math.exp(-Math.PI*bw/rate));
- const last=[0,0,0,0],prev=[0,0,0,0],coeff=[];
- for(let i=0;i<duration*rate;i++){
-  const t=i/rate,u=t/duration,breath=noise();
-  const open=Math.sin(Math.PI*u)**.55,fall=dying?1-.63*u:.87+.21*open;
-  const env=Math.min(1,t/.036)*Math.min(1,(duration-t)/.08)*(dying?(1-u)**.73:.4+.6*open);
-  jitter+=.021*(noise()-jitter);
-  phase+=base*fall*(1+rough*(.068*Math.sin(37*t)+.04*Math.sin(79*t)+.36*jitter)+grit*.24*jitter)/rate;
-  const x=phase%1;
-  const pulse=x<.36?Math.sin(tau*x/.72):0;
-  const rattle=1+rough*(.33*Math.sin(Math.PI*phase)+.25*Math.sin(106*t));
-  const source=pulse*rattle*(dying?1-u:1)+breath*(.025+air*.42+grit*.23*Math.abs(pulse));
-  if(!(i%32)){
-   const mouth=(beast?.67:1)*(1+pitch*.15);
-   const centers=[420+490*open,1110+390*open,2570-130*u,3510];
-   for(let k=0;k<4;k++)coeff[k]=2*poles[k]*Math.cos(tau*centers[k]*mouth/rate);
-  }
-  let y=0;
-  for(let k=0;k<4;k++){
-   const v=(1-poles[k])*source+coeff[k]*last[k]-poles[k]**2*prev[k];
-   prev[k]=last[k];last[k]=v;
-   y+=v*[.52,.57,.49,.29][k];
-  }
-  const cut=dying&&preset===0?1-.95*Math.exp(-(((u-.55)*18)**2)):1;
-  const sample=env*cut*(.49*Math.tanh((4+grit*9)*y)+.045*air*breath+(beast?.21*rough*Math.sin(Math.PI*phase):0));
-  out[0][i]=sample;out[1][i]=sample;
- }
- return out;
-}
+const modes=[0, 2, 3, 4];
+let historyMix=[];
 let mode=0,preset=0,layers,values,length,ctx,master,sources=[],start=0,frame;
 const pair=()=>[new Float32Array(length),new Float32Array(length)];
-function generate(){
- length=rate*(mode?12:3);
+// Transient, pressure, metallic accents, reflections and diffuse tail.
+// The seed keeps repeated auditions and the exported file identical.
+function gun(){
+ length=rate*3;
  layers=Array.from({length:5},pair);
- let seed=5372;
- const noise=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1);
+ const [pitch,attack,decay,tone,room,tail]=values.slice(6);
+ const ratio=2**((pitch-50)/64),stretch=2**((decay-50)/42);
+ const rise=.00012+.007*(attack/100)**2;
+ const size=.33+room*.016;
+ const color=.12+.82*(tone/100)**1.6;
  for(let c=0;c<2;c++){
-  const [a,b,d,e,f]=layers.map(l=>l[c]);
-  let slow=0,mid=0,fast=0;
-  for(let i=0;i<length;i++){
-   const t=i/rate,x=noise();
-   slow+=.009*(x-slow);mid+=.055*(x-mid);fast+=.48*(x-fast);
-   if(!mode){
-    a[i]=Math.tanh((fast-mid)*4)*Math.exp(-47*t)+2.4*(mid-slow)*Math.exp(-17*t);
-    b[i]=(.73*Math.sin(tau*(57*t+2.8*(1-Math.exp(-64*t))))+slow*4)*Math.exp(-15*t);
-    for(const onset of [0.001,.076,.108]){
-     const u=t-onset;
-     if(u>=0&&u<.12)d[i]+=(x*.6*Math.exp(-530*u)+(.14*Math.sin(14120*u)+.11*Math.sin(24500*u))*Math.exp(-115*u));
-    }
-    if(t>.105)f[i]=slow*3.7*Math.exp(-4*(t-.105))*Math.min(1,(t-.105)*32);
-   }else{
-    const phase=tau*t/12;
-    a[i]=(mid-slow)*(.36+.16*Math.sin(phase*3+c*.4)+.11*Math.cos(phase*5));
-    b[i]=slow*.48+.043*Math.sin(tau*47*t)+.026*Math.sin(tau*47.25*t);
-    f[i]=(.032*Math.sin(tau*100*t)+.014*Math.sin(tau*300*t)+.035*x)*(.62+.38*Math.sin(phase*9));
+  let seed=9823+preset*349;
+  const noise=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/2147483648-1);
+  const [snap,body,metal,early,rumble]=layers.map(layer=>layer[c]);
+  let bass=0,mid=0,treble=0,sub=0;
+  for(let i=0;i<rate;i++){
+   const t=i/rate,u=t/stretch,env=1-Math.exp(-t/rise),x=noise();
+   bass+=.012*ratio*(x-bass);mid+=.082*ratio*(x-mid);treble+=color*(x-treble);
+   const edge=1+.34*Math.cos(1390*t)*Math.exp(-85*u);
+   snap[i]=env*edge*(Math.tanh(3.3*(treble-mid))*Math.exp(-55*u)
+     +2.55*(mid-bass)*Math.exp(-17*u)+.74*(treble-mid)*Math.exp(-290*u));
+   const phase=tau*ratio*(55*t+2.07*(1-Math.exp(-84*t)));
+   body[i]=env*(.8*Math.sin(phase)+bass*4.2+.19*Math.sin(1.49*phase))*Math.exp(-16*u);
+  }
+  seed+=c*7851;
+  for(const [at,gain] of [[.002,.8],[.058,.55],[.085,.34],[.097,.15]]){
+   const offset=Math.round(at*rate*Math.sqrt(stretch))+c*3;
+   for(let j=0;j<rate*.12;j++){
+    const t=j/rate,q=t*ratio;
+    metal[j+offset]+=gain*(noise()*.7*Math.exp(-420*t)+(.21*Math.sin(12530*q)+.15*Math.sin(21340*q)+.11*Math.sin(34600*q))*Math.exp(-97*t));
    }
   }
-  if(mode){
-   for(const onset of [.36,2.43,2.61,6.83,10.18]){
-    const hz=700+330*Math.sin(onset*13);
-    for(let j=0;j<rate*.42;j++){
-     const u=j/rate;
-     d[Math.floor(rate*onset)+j+c*9]=(.23*Math.sin(tau*hz*(u+.7*u*u))+.09*noise()*Math.exp(-340*u))*Math.exp(-29*u)*Math.min(1,j/50);
-    }
+  for(const ms of [14,24,38,59,86,137,208,286]){
+   const offset=Math.round(rate*size*(ms+noise()*Math.min(9,ms*.19))/1000);
+   const level=(.25+.09*noise())*Math.exp(-ms/130);
+   let damp=0;
+   for(let j=0;j<rate*.7;j++){
+    damp+=(.17+.43*Math.exp(-ms/86))*(snap[j]+body[j]-damp);
+    early[offset+j]+=level*damp;
    }
-   for(const onset of [1.2,7.4]){
-    for(let j=0;j<rate*2.5;j++){
-     const u=j/rate,p=tau*((onset<2?223:151)*u+6*u*u+.13*Math.sin(22*u));
-     e[Math.floor(rate*onset)+j+c*25]=(.12*Math.sin(p)+.055*Math.sin(p*2.73)+.04*noise())*Math.min(1,u*9)*Math.exp(-2.3*u)*(.6+.4*Math.sin(31*u));
-    }
-   }
-   for(let i=0;i<2400;i++)for(const l of layers){
-    l[c][i]*=i/2400;l[c][length-i-1]*=i/2400;
-   }
-  }else{
-   for(const ms of [24,39,62,87,142,218]){
-    const delay=Math.round((ms+c*3)*rate/1000);
-    for(let i=delay;i<delay+rate*.45;i++)e[i]+=(a[i-delay]+b[i-delay])*.34*Math.exp(-ms/100);
-   }
+  }
+  let low=0;
+  for(let i=0;i<length;i++){
+   const t=i/rate-.062*size;
+   if(t<=0)continue;
+   low+=.018*(noise()-low);sub+=.004*(low-sub);
+   rumble[i]=(low+sub)*2.1*(1-Math.exp(-43*t))*Math.exp(-t*(6.7-.041*tail));
   }
  }
 }
 // Parallel damped delay lines. Wrap the room tail around the ambient loop.
 function render(){
- const vocal=mode>=5;
- const out=vocal?voice():pair(),wet=values[4]/100;
+ if(mode===0)gun();
+ const vocal=false;
+ const out=pair(),wet=values[4]/100;
  for(let c=0;c<2;c++){
   const y=out[c];
   if(!vocal){
@@ -362,7 +326,7 @@ function render(){
     for(let j=mode===1?-rate*2:0;j<length;j++){
      const i=j<0?length+j:j;
      low+=.39*(buf[k]-low);
-     buf[k]=dry[i]+low*.74;
+     buf[k]=dry[i]+low*(mode===0?.38+.49*values[11]/100:.74);
      if(j>=0)y[i]+=wet*.25*low;
      if(++k===delay)k=0;
     }
@@ -437,26 +401,33 @@ function choose(m,p){
  stop();
  const changed=!layers||mode!==m;
  mode=m;preset=p;
- if(m<2&&changed)generate();
+ historyMix=[];$('back').disabled=true;
+
  $('comparison').hidden=m!==3&&m!==4;
  if(m===2)metal();
  if(m===3||m===4)selectModel(physical);
  const bank=banks[m],sound=bank.sounds[p];
  values=sound.slice(1);
- buttons('types',banks.map(x=>x.title),m,i=>choose(i,0));
+ $('types').hidden=modes.length===1;
+ buttons('types',modes.map(i=>banks[i].title),modes.indexOf(m),i=>choose(modes[i],0));
  buttons('presets',bank.sounds.map(x=>x[0]),p,i=>choose(m,i));
  $('name').textContent=sound[0]+(m===1?'　↻':'');
 
- $('mix').replaceChildren(...bank.labels.map((name,i)=>{
+ const controls=bank.labels.map((name,i)=>{
   const l=document.createElement('label'),o=document.createElement('output'),r=document.createElement('input');
   l.append(name,o,r);r.type='range';r.value=values[i];track(r);o.value=r.value;
   r.setAttribute('aria-label',name);
   r.oninput=()=>{
+   if(!r.editing){remember();r.editing=true}
    track(r);o.value=r.value;values[i]=+r.value;
    clearTimeout(pending);pending=setTimeout(refresh,75);
   };
+  r.onchange=()=>{r.editing=false};
   return l;
- }));
+ });
+ $('mix').replaceChildren(...controls.slice(0,6));
+ $('shape').replaceChildren(...controls.slice(6));
+ $('detail').hidden=m!==0;
  refresh();
 }
 $('volume').oninput=()=>{track($('volume'));if(master)master.gain.setTargetAtTime($('volume').value/100,ctx.currentTime,.01)};
@@ -468,10 +439,24 @@ function audition(){
  ctx.resume();stop();if(pending)refresh();play();
 }
 $('play').onclick=audition;
+function remember(){
+ historyMix.push(values.slice());
+ if(historyMix.length>50)historyMix.shift();
+ $('back').disabled=false;
+}
+$('back').onclick=()=>{
+ if(!historyMix.length)return;
+ stop();values=historyMix.pop();$('back').disabled=!historyMix.length;
+ document.querySelectorAll('section label input[type=range]:not(#volume)').forEach((r,i)=>{
+  r.value=values[i];track(r);r.previousElementSibling.value=r.value;
+ });
+ refresh();audition();
+};
 $('random').onclick=()=>{
+ remember();
  // Vary the current mix, keeping the selected preset and monitor level.
  stop();
- $('mix').querySelectorAll('input').forEach((r,i)=>{
+ document.querySelectorAll('section label input[type=range]:not(#volume)').forEach((r,i)=>{
   const lo=Math.max(0,values[i]-10),hi=Math.min(100,values[i]+10);
   const n=lo+Math.floor(Math.random()*(hi-lo));
   values[i]=n>=values[i]?n+1:n;
@@ -496,6 +481,6 @@ $('save').onclick=()=>{
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
 window.onresize=()=>{paint();if(!sources.length)cursor()};
-choose(3,0);
+choose(0,0);
 </script>
 </html>
