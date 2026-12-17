@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Dot右下マイク（自動送信テスト）",
+  "version": "0.2.1",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/dots*"
+      ],
+      "js": [
+        "dictation.js",
+        "floating.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "Dotのタブ内で録音し、純正の文字起こしが確定した後にその文を自動送信します。"
+}
